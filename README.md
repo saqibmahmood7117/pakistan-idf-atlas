@@ -143,6 +143,11 @@ be large. The retrieval status reports download progress and offers cancellation
 Each selection depends on NASA publishing its exact files. The retrieval record
 and workbook include the service and spatial method.
 
+The Atlas resolves known annual filenames locally using NASA's published v2.0
+precipitation inventory, including the 1985–2014 baseline for all 35 model/grid
+entries. It checks the live catalogue when that inventory lacks the requested
+member or years. Rebuild the inventory with `python3 scripts/build-cmip6-archive-catalogue.py`.
+
 When only 24-hour results are available, the chart plots **intensity against
 return period** and the calculator provides a fixed-duration result lookup.
 It does not display an empty duration axis or attempt to fit a duration equation.

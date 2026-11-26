@@ -16,6 +16,7 @@ import {
   type Cmip6Model,
 } from "../../../lib/cmip6-online";
 import { peshawarCmip6Archive } from "../../../lib/cmip6-archive-cache";
+import { findCmip6ArchiveCatalogue } from "../../../lib/cmip6-archive-catalogue";
 import { parseCmip6NcssNetcdf } from "../../../lib/cmip6-netcdf";
 import type { OnlineGeometry } from "../../../lib/online-precipitation";
 
@@ -196,6 +197,10 @@ async function catalogue(body: CatalogueRequest) {
       };
       return Response.json(response);
     }
+  }
+  if (body.allowArchive === true) {
+    const indexed = findCmip6ArchiveCatalogue({ model, scenario, member: requestedMember, startYear, endYear });
+    if (indexed) return Response.json(indexed);
   }
   const fromArchive = () => archiveCatalogue(model, scenario, modelFolder, requestedMember, startYear, endYear);
   const scenarioCatalogueUrl = `${CMIP6_CATALOG_BASE}/${encodeURIComponent(modelFolder)}/${scenario}/catalog.xml`;

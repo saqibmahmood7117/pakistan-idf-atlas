@@ -1,0 +1,1220 @@
+{
+  "ACCESS-CM2": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_ACCESS-CM2_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_ACCESS-CM2_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_ACCESS-CM2_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_ACCESS-CM2_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_ACCESS-CM2_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "ACCESS-ESM1-5": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_ACCESS-ESM1-5_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_ACCESS-ESM1-5_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_ACCESS-ESM1-5_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_ACCESS-ESM1-5_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_ACCESS-ESM1-5_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "BCC-CSM2-MR": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_BCC-CSM2-MR_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_BCC-CSM2-MR_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_BCC-CSM2-MR_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_BCC-CSM2-MR_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_BCC-CSM2-MR_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "CESM2": {
+    "historical": {
+      "r4i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_CESM2_historical_r4i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r4i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CESM2_ssp126_r4i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r4i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CESM2_ssp245_r4i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r4i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CESM2_ssp370_r4i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r4i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CESM2_ssp585_r4i1p1f1_gn"
+      }
+    }
+  },
+  "CESM2-WACCM": {
+    "historical": {
+      "r3i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_CESM2-WACCM_historical_r3i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r3i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CESM2-WACCM_ssp245_r3i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r3i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CESM2-WACCM_ssp585_r3i1p1f1_gn"
+      }
+    }
+  },
+  "CMCC-CM2-SR5": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_CMCC-CM2-SR5_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CMCC-CM2-SR5_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CMCC-CM2-SR5_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CMCC-CM2-SR5_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CMCC-CM2-SR5_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "CMCC-ESM2": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_CMCC-ESM2_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CMCC-ESM2_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CMCC-ESM2_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CMCC-ESM2_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CMCC-ESM2_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "CNRM-CM6-1": {
+    "historical": {
+      "r1i1p1f2": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_CNRM-CM6-1_historical_r1i1p1f2_gr"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CNRM-CM6-1_ssp126_r1i1p1f2_gr"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CNRM-CM6-1_ssp245_r1i1p1f2_gr"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CNRM-CM6-1_ssp370_r1i1p1f2_gr"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CNRM-CM6-1_ssp585_r1i1p1f2_gr"
+      }
+    }
+  },
+  "CNRM-ESM2-1": {
+    "historical": {
+      "r1i1p1f2": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_CNRM-ESM2-1_historical_r1i1p1f2_gr"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CNRM-ESM2-1_ssp126_r1i1p1f2_gr"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CNRM-ESM2-1_ssp245_r1i1p1f2_gr"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CNRM-ESM2-1_ssp370_r1i1p1f2_gr"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CNRM-ESM2-1_ssp585_r1i1p1f2_gr"
+      }
+    }
+  },
+  "CanESM5": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_CanESM5_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CanESM5_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CanESM5_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CanESM5_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_CanESM5_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "EC-Earth3": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_EC-Earth3_historical_r1i1p1f1_gr"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_EC-Earth3_ssp126_r1i1p1f1_gr"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_EC-Earth3_ssp245_r1i1p1f1_gr"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_EC-Earth3_ssp370_r1i1p1f1_gr"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_EC-Earth3_ssp585_r1i1p1f1_gr"
+      }
+    }
+  },
+  "EC-Earth3-Veg-LR": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_EC-Earth3-Veg-LR_historical_r1i1p1f1_gr"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_EC-Earth3-Veg-LR_ssp126_r1i1p1f1_gr"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_EC-Earth3-Veg-LR_ssp245_r1i1p1f1_gr"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_EC-Earth3-Veg-LR_ssp370_r1i1p1f1_gr"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_EC-Earth3-Veg-LR_ssp585_r1i1p1f1_gr"
+      }
+    }
+  },
+  "FGOALS-g3": {
+    "historical": {
+      "r3i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_FGOALS-g3_historical_r3i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r3i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_FGOALS-g3_ssp126_r3i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r3i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_FGOALS-g3_ssp245_r3i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r3i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_FGOALS-g3_ssp370_r3i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r3i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_FGOALS-g3_ssp585_r3i1p1f1_gn"
+      }
+    }
+  },
+  "GFDL-CM4": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_GFDL-CM4_historical_r1i1p1f1_gr1"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GFDL-CM4_ssp245_r1i1p1f1_gr1"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GFDL-CM4_ssp585_r1i1p1f1_gr1"
+      }
+    }
+  },
+  "GFDL-CM4_gr2": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_GFDL-CM4_historical_r1i1p1f1_gr2"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GFDL-CM4_ssp245_r1i1p1f1_gr2"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GFDL-CM4_ssp585_r1i1p1f1_gr2"
+      }
+    }
+  },
+  "GFDL-ESM4": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_GFDL-ESM4_historical_r1i1p1f1_gr1"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GFDL-ESM4_ssp126_r1i1p1f1_gr1"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GFDL-ESM4_ssp245_r1i1p1f1_gr1"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GFDL-ESM4_ssp370_r1i1p1f1_gr1"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GFDL-ESM4_ssp585_r1i1p1f1_gr1"
+      }
+    }
+  },
+  "GISS-E2-1-G": {
+    "historical": {
+      "r1i1p1f2": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_GISS-E2-1-G_historical_r1i1p1f2_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GISS-E2-1-G_ssp126_r1i1p1f2_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GISS-E2-1-G_ssp245_r1i1p1f2_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GISS-E2-1-G_ssp370_r1i1p1f2_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_GISS-E2-1-G_ssp585_r1i1p1f2_gn"
+      }
+    }
+  },
+  "HadGEM3-GC31-LL": {
+    "historical": {
+      "r1i1p1f3": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_HadGEM3-GC31-LL_historical_r1i1p1f3_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f3": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_HadGEM3-GC31-LL_ssp126_r1i1p1f3_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f3": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_HadGEM3-GC31-LL_ssp245_r1i1p1f3_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f3": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_HadGEM3-GC31-LL_ssp585_r1i1p1f3_gn"
+      }
+    }
+  },
+  "HadGEM3-GC31-MM": {
+    "historical": {
+      "r1i1p1f3": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_HadGEM3-GC31-MM_historical_r1i1p1f3_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f3": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_HadGEM3-GC31-MM_ssp126_r1i1p1f3_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f3": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_HadGEM3-GC31-MM_ssp585_r1i1p1f3_gn"
+      }
+    }
+  },
+  "IITM-ESM": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_IITM-ESM_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2099,
+        "filenameStem": "pr_day_IITM-ESM_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2099,
+        "filenameStem": "pr_day_IITM-ESM_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2098,
+        "filenameStem": "pr_day_IITM-ESM_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2099,
+        "filenameStem": "pr_day_IITM-ESM_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "INM-CM4-8": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_INM-CM4-8_historical_r1i1p1f1_gr1"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_INM-CM4-8_ssp126_r1i1p1f1_gr1"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_INM-CM4-8_ssp245_r1i1p1f1_gr1"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_INM-CM4-8_ssp370_r1i1p1f1_gr1"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_INM-CM4-8_ssp585_r1i1p1f1_gr1"
+      }
+    }
+  },
+  "INM-CM5-0": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_INM-CM5-0_historical_r1i1p1f1_gr1"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_INM-CM5-0_ssp126_r1i1p1f1_gr1"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_INM-CM5-0_ssp245_r1i1p1f1_gr1"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_INM-CM5-0_ssp370_r1i1p1f1_gr1"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_INM-CM5-0_ssp585_r1i1p1f1_gr1"
+      }
+    }
+  },
+  "IPSL-CM6A-LR": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_IPSL-CM6A-LR_historical_r1i1p1f1_gr"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_IPSL-CM6A-LR_ssp126_r1i1p1f1_gr"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_IPSL-CM6A-LR_ssp245_r1i1p1f1_gr"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_IPSL-CM6A-LR_ssp370_r1i1p1f1_gr"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_IPSL-CM6A-LR_ssp585_r1i1p1f1_gr"
+      }
+    }
+  },
+  "KACE-1-0-G": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_KACE-1-0-G_historical_r1i1p1f1_gr"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_KACE-1-0-G_ssp126_r1i1p1f1_gr"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_KACE-1-0-G_ssp245_r1i1p1f1_gr"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_KACE-1-0-G_ssp370_r1i1p1f1_gr"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_KACE-1-0-G_ssp585_r1i1p1f1_gr"
+      }
+    }
+  },
+  "KIOST-ESM": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_KIOST-ESM_historical_r1i1p1f1_gr1"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_KIOST-ESM_ssp126_r1i1p1f1_gr1"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_KIOST-ESM_ssp245_r1i1p1f1_gr1"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_KIOST-ESM_ssp585_r1i1p1f1_gr1"
+      }
+    }
+  },
+  "MIROC-ES2L": {
+    "historical": {
+      "r1i1p1f2": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_MIROC-ES2L_historical_r1i1p1f2_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MIROC-ES2L_ssp126_r1i1p1f2_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MIROC-ES2L_ssp245_r1i1p1f2_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MIROC-ES2L_ssp370_r1i1p1f2_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MIROC-ES2L_ssp585_r1i1p1f2_gn"
+      }
+    }
+  },
+  "MIROC6": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_MIROC6_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MIROC6_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MIROC6_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MIROC6_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MIROC6_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "MPI-ESM1-2-HR": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_MPI-ESM1-2-HR_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MPI-ESM1-2-HR_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MPI-ESM1-2-HR_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MPI-ESM1-2-HR_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MPI-ESM1-2-HR_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "MPI-ESM1-2-LR": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_MPI-ESM1-2-LR_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MPI-ESM1-2-LR_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MPI-ESM1-2-LR_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MPI-ESM1-2-LR_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MPI-ESM1-2-LR_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "MRI-ESM2-0": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_MRI-ESM2-0_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MRI-ESM2-0_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MRI-ESM2-0_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MRI-ESM2-0_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_MRI-ESM2-0_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "NESM3": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_NESM3_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NESM3_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NESM3_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NESM3_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "NorESM2-LM": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_NorESM2-LM_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NorESM2-LM_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NorESM2-LM_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NorESM2-LM_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NorESM2-LM_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "NorESM2-MM": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_NorESM2-MM_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NorESM2-MM_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NorESM2-MM_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NorESM2-MM_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_NorESM2-MM_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "TaiESM1": {
+    "historical": {
+      "r1i1p1f1": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_TaiESM1_historical_r1i1p1f1_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_TaiESM1_ssp126_r1i1p1f1_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_TaiESM1_ssp245_r1i1p1f1_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_TaiESM1_ssp370_r1i1p1f1_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f1": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_TaiESM1_ssp585_r1i1p1f1_gn"
+      }
+    }
+  },
+  "UKESM1-0-LL": {
+    "historical": {
+      "r1i1p1f2": {
+        "firstYear": 1950,
+        "lastYear": 2014,
+        "filenameStem": "pr_day_UKESM1-0-LL_historical_r1i1p1f2_gn"
+      }
+    },
+    "ssp126": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_UKESM1-0-LL_ssp126_r1i1p1f2_gn"
+      }
+    },
+    "ssp245": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_UKESM1-0-LL_ssp245_r1i1p1f2_gn"
+      }
+    },
+    "ssp370": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_UKESM1-0-LL_ssp370_r1i1p1f2_gn"
+      }
+    },
+    "ssp585": {
+      "r1i1p1f2": {
+        "firstYear": 2015,
+        "lastYear": 2100,
+        "filenameStem": "pr_day_UKESM1-0-LL_ssp585_r1i1p1f2_gn"
+      }
+    }
+  }
+}

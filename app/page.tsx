@@ -106,6 +106,7 @@ import {
   type Cmip6ExtractionMetadata,
   type Cmip6GridSelection,
 } from "../lib/cmip6-online";
+import { findCmip6ArchiveCatalogue, type Cmip6CatalogueSelection } from "../lib/cmip6-archive-catalogue";
 import {
   monthlyMultiplicativeQdm,
   multiModelEnvelope,
@@ -232,8 +233,10 @@ async function postCmip6<T>(
     });
   } catch {
     options.signal?.throwIfAborted();
-    const request = payload.action === "year" ? `the ${payload.year} subset` : "the model catalogue";
-    throw new Error(`The Atlas did not receive ${request}. Retry the same selection to reuse completed annual subsets in this tab.`);
+    if (payload.action === "catalogue") {
+      throw new Error("The live NASA catalogue could not be reached for this selection. Retry to check for matching precipitation files.");
+    }
+    throw new Error(`The Atlas did not receive the ${payload.year} subset. Retry the same selection to reuse completed annual subsets in this tab.`);
   }
   let data = await response.json().catch(() => null);
   if (!response.ok || !data || typeof data.error === "string") {
@@ -268,6 +271,15 @@ async function postCmip6<T>(
     cmip6AnnualResponseCache.set(cacheKey, data as Cmip6AnnualResponse);
   }
   return data as T;
+}
+
+function retrieveCmip6Catalogue(
+  selection: Cmip6CatalogueSelection & Record<string, unknown>,
+  options: Cmip6RequestProgress,
+) {
+  options.signal?.throwIfAborted();
+  const indexed = findCmip6ArchiveCatalogue(selection);
+  return indexed ?? postCmip6<Cmip6Catalogue>({ action: "catalogue", ...selection }, options);
 }
 
 async function loadCmip6Batch(requests: Promise<Cmip6AnnualResponse>[]) {
@@ -4569,8 +4581,7 @@ export default function App() {
       geometry: spatialMode === "district" ? matchedBoundaryFeature?.geometry : undefined,
     };
     try {
-      const catalogue = await postCmip6<Cmip6Catalogue>({
-        action: "catalogue",
+      const catalogue = await retrieveCmip6Catalogue({
         model: selectedCmipModel,
         scenario: cmipScenario,
         member: cmipMember,
@@ -4581,7 +4592,7 @@ export default function App() {
       setCmipMember(catalogue.selectedMember);
       setCmipProgress(5);
       setCmipDataMessage(
-        `Retrieving ${catalogue.files.length} annual NASA subsets for ${catalogue.model}, ${catalogue.selectedMember} using ${catalogue.retrievalService ?? CMIP6_NCSS_SERVICE}. Completed years are cached in this tab.`,
+        `Found ${catalogue.files.length} annual files for ${catalogue.model}, ${catalogue.selectedMember} in ${catalogue.retrievalService ?? CMIP6_NCSS_SERVICE}. Retrieving precipitation. Completed years are cached in this tab.`,
       );
       const groups: DailyRecord[][] = [];
       let maximumGridCells = 0;
@@ -4763,8 +4774,17 @@ export default function App() {
     const options = {signal: controller.signal, onArchiveProgress: setCmipHistoricalMessage};
     setCmipBusy(true);
     setCmipProgress(0);
-    setCmipHistoricalMessage(`Retrieving ${shouldUseEra5 ? "ERA5 reference and " : ""}${selectedCmipModel} historical 1985–2014 for ${spatialMode === "district" ? `${district} district polygon` : "the project grid cell"}…`);
+    setCmipHistoricalMessage(`Checking the ${selectedCmipModel} historical catalogue for 1985–2014…`);
     try {
+      const activeFutureMember = cmipDataReady ? cmipMetadata?.member : undefined;
+      const catalogue = await retrieveCmip6Catalogue({
+        model: selectedCmipModel, scenario: "historical", member: activeFutureMember ?? cmipMember,
+        startYear: 1985, endYear: 2014, ...spatialRequest,
+      }, options);
+      if (activeFutureMember && catalogue.selectedMember !== activeFutureMember)
+        throw new Error("Historical and future GCM realizations differ; retrieve matching model members before correction.");
+      setCmipHistoricalMessage(`Found ${catalogue.files.length} historical years for ${catalogue.selectedMember}. Retrieving ${shouldUseEra5 ? "the ERA5 reference" : "historical GCM precipitation"}…`);
+
       let referenceCount = observedAms.length;
       let referenceRecords = gaugeHistoricalQc.records;
       let referenceMetadata: OnlineExtractionMetadata | null = null;
@@ -4826,11 +4846,7 @@ export default function App() {
         referenceMetadata = era5.status === "complete" ? era5.metadata : null;
         referenceCount = era5Qc.eligibleYears;
       }
-      const catalogue = await postCmip6<Cmip6Catalogue>({
-        action: "catalogue", model: selectedCmipModel, scenario: "historical",
-        member: cmipMember, startYear: 1985, endYear: 2014, ...spatialRequest,
-      }, options);
-      if (cmipMetadata && cmipDataReady && catalogue.selectedMember !== cmipMetadata.member) throw new Error("Historical and future GCM realizations differ; retrieve matching model members before correction.");
+      setCmipHistoricalMessage(`Retrieving ${catalogue.files.length} historical GCM years for ${catalogue.selectedMember}…`);
       const groups: DailyRecord[][] = [];
       let historicalGridCells = 0;
       let historicalGridSelection: Cmip6GridSelection | undefined;

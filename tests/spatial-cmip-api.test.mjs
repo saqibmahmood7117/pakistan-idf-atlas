@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {CMIP6_MODELS} from '../lib/idf-data.ts';
+import {findCmip6ArchiveCatalogue} from '../lib/cmip6-archive-catalogue.ts';
 import {summarizeCmip6Grid} from '../lib/cmip6-netcdf.ts';
 const {default:worker}=await import('../dist/server/index.js');
 const env={ASSETS:{fetch:async()=>new Response('not found',{status:404})}},ctx={waitUntil(){},passThroughOnException(){}};
@@ -87,10 +89,41 @@ test('an unavailable NASA subset resolves to the exact archive file for another 
  } finally { globalThis.fetch = original; }
 });
 
-test('the public archive catalogue selects only matching v2 files and preserves the member', async () => {
+test('the published v2.0 index covers the baseline for every Atlas model and grid', () => {
+ for (const model of CMIP6_MODELS) {
+  const baseline = findCmip6ArchiveCatalogue({model, scenario:'historical', startYear:1985, endYear:2014});
+  assert.ok(baseline, model);
+  assert.equal(baseline.files.length, 30, model);
+  for (const [offset, file] of baseline.files.entries()) {
+   assert.equal(file.year, 1985 + offset);
+   assert.ok(file.fileName.includes(`_historical_${baseline.selectedMember}_`));
+   assert.ok(file.fileName.endsWith(`_${file.year}_v2.0.nc`));
+  }
+ }
+});
+
+test('catalogue route resolves the exact historical grid without upstream catalogue requests', async () => {
+ const original = globalThis.fetch;
+ let calls = 0;
+ try {
+  globalThis.fetch = async () => { calls += 1; throw new Error('NASA catalogue unavailable'); };
+  const response = await call({
+   action:'catalogue', model:'GFDL-CM4 (gr2)', scenario:'historical', member:'r1i1p1f1',
+   startYear:1985, endYear:2014, allowArchive:true,
+  });
+  const result = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(result));
+  assert.equal(calls, 0);
+  assert.equal(result.modelFolder, 'GFDL-CM4_gr2');
+  assert.equal(result.files.length, 30);
+  assert.deepEqual(result.files[0], {year:1985, fileName:'pr_day_GFDL-CM4_historical_r1i1p1f1_gr2_1985_v2.0.nc'});
+ } finally { globalThis.fetch = original; }
+});
+
+test('an unindexed member uses live archive discovery and retains its exact v2 file', async () => {
  const original = globalThis.fetch;
  const prefix = 'NEX-GDDP-CMIP6/NorESM2-MM/ssp245/';
- const fileName = 'pr_day_NorESM2-MM_ssp245_r1i1p1f1_gn_2041';
+ const fileName = 'pr_day_NorESM2-MM_ssp245_r2i1p1f1_gn_2041';
  try {
   globalThis.fetch = async input => {
    const url = new URL(String(input));
@@ -98,20 +131,20 @@ test('the public archive catalogue selects only matching v2 files and preserves 
    assert.equal(url.hostname, 'nex-gddp-cmip6.s3.us-west-2.amazonaws.com');
    if (url.searchParams.get('delimiter') === '/') {
     assert.equal(url.searchParams.get('prefix'), prefix);
-    return new Response(`<CommonPrefixes><Prefix>${encodeURIComponent(prefix+'r1i1p1f1/')}</Prefix></CommonPrefixes>`);
+    return new Response(`<CommonPrefixes><Prefix>${encodeURIComponent(prefix+'r2i1p1f1/')}</Prefix></CommonPrefixes>`);
    }
-   assert.equal(url.searchParams.get('prefix'), prefix+'r1i1p1f1/pr/');
-   const key = prefix+'r1i1p1f1/pr/'+fileName;
-   return new Response(`<Key>${encodeURIComponent(key+'.nc')}</Key><Key>${encodeURIComponent(key+'_v2.0.nc')}</Key>`);
+   assert.equal(url.searchParams.get('prefix'), prefix+'r2i1p1f1/pr/');
+   const key = prefix+'r2i1p1f1/pr/'+fileName;
+   return new Response(`<Key>${encodeURIComponent(key+'.nc')}</Key><Key>${encodeURIComponent(key+'_v2.1.nc')}</Key>`);
   };
   const response = await call({
-   action:'catalogue', model:'NorESM2-MM', scenario:'ssp245', member:'auto',
+   action:'catalogue', model:'NorESM2-MM', scenario:'ssp245', member:'r2i1p1f1',
    startYear:2041, endYear:2041, allowArchive:true,
   });
   const result = await response.json();
   assert.equal(response.status, 200, JSON.stringify(result));
-  assert.equal(result.selectedMember, 'r1i1p1f1');
-  assert.deepEqual(result.files, [{year:2041, fileName:fileName+'_v2.0.nc'}]);
+  assert.equal(result.selectedMember, 'r2i1p1f1');
+  assert.deepEqual(result.files, [{year:2041, fileName:fileName+'_v2.1.nc'}]);
  } finally { globalThis.fetch = original; }
 });
 
