@@ -12,6 +12,23 @@ function gaugeRecords(start = 2019, end = 2024) {
   return records;
 }
 
+test("default ranking uses mean absolute SHAP even when standalone accuracy ranks differ", () => {
+  const gauge = gaugeRecords();
+  const result = comparePrecipitationSources(gauge, [
+    { source: "era5", records: gauge.map(row => ({ ...row, precipitationMm: 0 })) },
+    { source: "chirps", records: gauge.map(row => ({ ...row, precipitationMm: row.precipitationMm + 100 })) },
+    { source: "power", records: gauge.map(row => ({ ...row, precipitationMm: 1 })) },
+  ]);
+  const [highest, ...tied] = rankPrecipitationSources(result.scores);
+  assert.deepEqual([highest.source, highest.rank], ["chirps", 1]);
+  assert.ok(highest.meanAbsoluteShap > 0);
+  assert.deepEqual(tied.map(row => [row.source, row.rank, row.meanAbsoluteShap]), [
+    ["era5", 2, 0], ["power", 2, 0],
+  ]);
+  assert.ok(rankPrecipitationSources(result.scores, "rmse")[0].rmse < highest.rmse);
+  assert.deepEqual(result.scores.map(row => row.source), ["era5", "chirps", "power"]);
+});
+
 test("source ranking uses matched validation days and timed annual maxima for one gauge", () => {
   const gauge = gaugeRecords();
   const early = gauge.map(row => ({ ...row, precipitationMm: row.precipitationMm > 60 ? row.precipitationMm - 35 : row.precipitationMm }));

@@ -327,7 +327,7 @@ footer small { color: var(--muted); font-size: 9px; }
 .source-comparison-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .source-comparison-results { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid #c5dbdb; }
 .source-comparison-results h4 { margin: 4px 0 0; color: #14364b; font-size: 1.1rem; }
-.source-comparison-results table { min-width: 580px; }
+.source-comparison-results table { min-width: 740px; }
 .source-comparison-recommendation {
   display: grid;
   justify-items: start;

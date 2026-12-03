@@ -2,7 +2,7 @@ import { annualMaxima, assess, type DailyRecord } from "./observed-idf.ts";
 import { validIsoDate, type LiveOnlineSource } from "./online-precipitation.ts";
 
 export type ComparableSource = Exclude<LiveOnlineSource, "era5land">;
-export type RankingMetric = "heavyMae" | "maximaMae" | "rmse";
+export type RankingMetric = "meanAbsoluteShap" | "heavyMae" | "maximaMae" | "rmse";
 
 type Candidate = { source: ComparableSource; records: DailyRecord[] };
 type MatchedDay = { date: string; gaugeMm: number; sourceMm: number[] };
@@ -17,6 +17,7 @@ export type SourceScore = {
 };
 
 export const SOURCE_RANKING_METRICS = {
+  meanAbsoluteShap: "Mean absolute SHAP",
   heavyMae: "Heavy-rain MAE",
   maximaMae: "Annual-maximum MAE",
   rmse: "All-day RMSE",
@@ -145,8 +146,15 @@ export function comparePrecipitationSources(gauge: DailyRecord[], candidates: Ca
 
 export type PrecipitationComparison = ReturnType<typeof comparePrecipitationSources>;
 
-export function rankPrecipitationSources(scores: SourceScore[], metric: RankingMetric) {
-  return [...scores].sort((a, b) =>
-    (a[metric] ?? Infinity) - (b[metric] ?? Infinity) || a.rmse - b.rmse,
-  );
+export function rankPrecipitationSources(scores: SourceScore[], metric: RankingMetric = "meanAbsoluteShap") {
+  const compare = (a: SourceScore, b: SourceScore) => {
+    if (metric === "meanAbsoluteShap") return b.meanAbsoluteShap - a.meanAbsoluteShap;
+    return (a[metric] ?? Infinity) - (b[metric] ?? Infinity) || a.rmse - b.rmse;
+  };
+  const ordered = [...scores].sort(compare);
+  let rank = 1;
+  return ordered.map((score, index) => {
+    if (index > 0 && compare(ordered[index - 1], score) !== 0) rank = index + 1;
+    return { ...score, rank };
+  });
 }

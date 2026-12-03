@@ -34,7 +34,7 @@ export default function PrecipitationSourceComparison({
   const [selected, setSelected] = useState<ComparableSource[]>(DEFAULT_SOURCES);
   const [point, setPoint] = useState({ latitude: stationLatitude, longitude: stationLongitude });
   const [dates, setDates] = useState({ start: "", end: "" });
-  const [metric, setMetric] = useState<RankingMetric>("heavyMae");
+  const [metric, setMetric] = useState<RankingMetric>("meanAbsoluteShap");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [result, setResult] = useState<PrecipitationComparison | null>(null);
@@ -123,16 +123,19 @@ export default function PrecipitationSourceComparison({
   }
 
   const ranked = result ? rankPrecipitationSources(result.scores, metric) : [];
+  const rankByShap = metric === "meanAbsoluteShap";
+  const shapRanked = rankByShap || !result ? ranked : rankPrecipitationSources(result.scores);
+  const shapRanks = new Map(shapRanked.map(row => [row.source, row.rank]));
   const selectedEvent = result?.events.find(day => day.date === eventDate);
-  const winner = ranked[0];
-  const largestShap = Math.max(0, ...ranked.map(row => row.meanAbsoluteShap));
-  const rankTied = winner && ranked[1]?.[metric] === winner[metric] && ranked[1]?.rmse === winner.rmse;
+  const leaders = ranked.filter(row => row.rank === 1);
+  const winner = leaders[0];
+  const largestShap = shapRanked[0]?.meanAbsoluteShap ?? 0;
 
   return (
     <details className="status-explainer source-comparison" id="compare-online-sources">
-      <summary>Compare online sources against a gauge with SHAP</summary>
+      <summary>Rank online precipitation sources with SHAP</summary>
       <div className="source-comparison-content">
-        <p>Compare daily products at the uploaded gauge’s coordinates. Use gauge depths in millimetres and align the accumulation windows. The Atlas ranks the products on shared validation dates and uses SHAP to explain a model built from those products.</p>
+        <p>Compare daily products at the uploaded gauge’s coordinates. Use gauge depths in millimetres and align the accumulation windows. Each product receives a rank based on its mean absolute SHAP value across the shared validation dates.</p>
         {!gauge.length ? (
           <button type="button" className="secondary-action" onClick={onOpenObserved}>Go to daily gauge upload</button>
         ) : (
@@ -187,36 +190,42 @@ export default function PrecipitationSourceComparison({
         {status && <p role="status">{status}</p>}
         {result && winner && (
           <div className="source-comparison-results">
-            <h4>Held-out gauge comparison</h4>
+            <h4>SHAP ranks and gauge validation</h4>
             <p>Training years {result.trainingYears.join(", ")} · {result.trainingDays.toLocaleString()} days. Validation years {result.validationYears.join(", ")} · {result.validationDays.toLocaleString()} days from {result.validationStart} to {result.validationEnd}.</p>
+            <p className="field-note">SHAP rank 1 has the largest mean absolute contribution to the combined rainfall model. Equal values share a rank. The gauge errors show each product’s standalone accuracy.</p>
             <p className="field-note">{result.heavyDayCount
               ? `Heavy-rain MAE uses ${result.heavyDayCount.toLocaleString()} validation days with gauge rainfall at or above ${amount(result.heavyThresholdMm)} mm.`
               : "The validation years have no days meeting the training wet-day threshold. Use the annual-maximum error or all-day RMSE for this comparison."}</p>
-            <div className="table-scroll" role="region" aria-label="Precipitation source validation scores" tabIndex={0}>
+            <div className="table-scroll" role="region" aria-label="Precipitation source SHAP ranks and validation scores" tabIndex={0}>
               <table>
                 <thead><tr>
                   <th scope="col">Source</th>
+                  <th scope="col">SHAP rank</th>
+                  <th scope="col" aria-sort={rankByShap ? "descending" : undefined}>Mean absolute SHAP (mm)</th>
                   <th scope="col" aria-sort={metric === "heavyMae" ? "ascending" : undefined}>Heavy-rain MAE (mm)</th>
                   <th scope="col" aria-sort={metric === "maximaMae" ? "ascending" : undefined}>Annual-maximum MAE (mm)</th>
                   <th scope="col" aria-sort={metric === "rmse" ? "ascending" : undefined}>All-day RMSE (mm)</th>
                   <th scope="col">Bias (%)</th>
                 </tr></thead>
                 <tbody>{ranked.map(row => (
-                  <tr key={row.source}><th scope="row">{SOURCE_META[row.source].short}</th><td>{amount(row.heavyMae)}</td>
+                  <tr key={row.source}><th scope="row">{SOURCE_META[row.source].short}</th><td>{shapRanks.get(row.source)}</td>
+                    <td>{amount(row.meanAbsoluteShap)}</td><td>{amount(row.heavyMae)}</td>
                     <td>{amount(row.maximaMae)}</td><td>{amount(row.rmse)}</td><td>{amount(row.biasPercent)}</td></tr>
                 ))}</tbody>
               </table>
             </div>
             <div className="source-comparison-recommendation">
-              <strong>{rankTied ? "Top scores tied" : `Lowest ${SOURCE_RANKING_METRICS[metric]} · ${SOURCE_META[winner.source].short}`}</strong>
-              <span>The recommendation applies to the gauge, period, daily interval and products evaluated here.</span>
-              <button type="button" disabled={disabled} onClick={() => onUseSource(winner.source)}>Select {SOURCE_META[winner.source].short} for online analysis</button>
+              <strong>{leaders.length > 1 ? "Top scores tied" : `${rankByShap ? "Highest" : "Lowest"} ${SOURCE_RANKING_METRICS[metric]} · ${SOURCE_META[winner.source].short}`}</strong>
+              <span>Scores apply to the gauge, period, daily interval and products evaluated here.</span>
+              <div className="source-comparison-actions">{leaders.map(row => (
+                <button key={row.source} type="button" disabled={disabled} onClick={() => onUseSource(row.source)}>Select {SOURCE_META[row.source].short} for online analysis</button>
+              ))}</div>
             </div>
             <h4>SHAP contributions to the rainfall model</h4>
             <p>The combined model used the training years. Validation RMSE is {amount(result.modelRmse)} mm. Predicting the training gauge mean every day gives {amount(result.baselineRmse)} mm.</p>
             {result.modelRmse >= result.baselineRmse && <p className="field-note">The combined model did not improve on the baseline in these validation years. The SHAP chart describes that model’s predictions.</p>}
             <ul className="source-shap-bars" aria-label="Mean absolute SHAP on validation days">
-              {[...result.scores].sort((a, b) => b.meanAbsoluteShap - a.meanAbsoluteShap).map(row => (
+              {shapRanked.map(row => (
                 <li key={row.source}>
                   <span>{SOURCE_META[row.source].short}</span>
                   <span className="source-shap-track" aria-hidden="true"><i style={{ width: `${largestShap > 0 ? 100 * row.meanAbsoluteShap / largestShap : 0}%` }} /></span>
@@ -241,8 +250,8 @@ export default function PrecipitationSourceComparison({
         )}
         <details className="source-comparison-method">
           <summary>How ranking and SHAP work</summary>
-          <p>Keep calendar years with at least 90% of dates shared by the gauge and every chosen product. Fit the diagnostic model on the earlier years and reserve the latest fifth, rounded up, for validation. Heavy days meet the 95th percentile of training gauge wet days (at least 1 mm). MAE is mean absolute error. RMSE is root mean square error. Lower errors rank first. All-day RMSE breaks ties.</p>
-          <p>SHAP stands for SHapley Additive exPlanations. For the combined ridge regression, each source contribution is its fitted coefficient times its departure from the source’s training mean. The training gauge mean plus the signed contributions equals the model estimate. Correlated products can share influence. Use the validation errors to choose a source for the stated objective. <a href="https://github.com/shap/shap/blob/master/shap/explainers/_linear.py" target="_blank" rel="noreferrer">Linear SHAP method</a></p>
+          <p>Keep calendar years with at least 90% of dates shared by the gauge and every chosen product. Fit the diagnostic model on the earlier years and reserve the latest fifth, rounded up, for validation. Heavy days meet the 95th percentile of training gauge wet days (at least 1 mm). MAE is mean absolute error. RMSE is root mean square error. For error rankings, lower errors rank first and all-day RMSE breaks ties.</p>
+          <p>SHAP stands for SHapley Additive exPlanations. For the combined ridge regression, each source contribution is its fitted coefficient times its departure from the source’s training mean. The training gauge mean plus the signed contributions equals the model estimate. The Atlas averages their absolute magnitudes across validation days and ranks the largest first. Correlated products can share influence. <a href="https://github.com/shap/shap/blob/master/shap/explainers/_linear.py" target="_blank" rel="noreferrer">Linear SHAP method</a></p>
         </details>
       </div>
     </details>
