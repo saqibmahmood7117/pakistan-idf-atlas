@@ -1,5 +1,7 @@
 import type { DailyRecord, HourlyRecord } from "./observed-idf";
 
+export type DailyGridSource = "merra2" | "persiannCdr" | "cpcUnified";
+
 export type LiveOnlineSource =
   | "era5"
   | "ifs"
@@ -7,7 +9,12 @@ export type LiveOnlineSource =
   | "chirps"
   | "imerg"
   | "imergEarly"
-  | "power";
+  | "power"
+  | DailyGridSource;
+
+export function isDailyGridSource(source: unknown): source is DailyGridSource {
+  return source === "merra2" || source === "persiannCdr" || source === "cpcUnified";
+}
 export type OnlineGeometry =
   | { type: "Polygon"; coordinates: number[][][] }
   | { type: "MultiPolygon"; coordinates: number[][][][] };
@@ -164,7 +171,42 @@ export const LIVE_SOURCE_CONFIG = {
     latitudeResolution: 0.5,
     longitudeResolution: 0.625,
   },
+  merra2: {
+    dataset: "MERRA-2 original daily precipitation",
+    provider: "NASA GMAO / NCCS CREATE-IP",
+    retrievalService: "NASA NCCS NetCDF Subset Service · MERRA-2 PRECTOT",
+    providerUrl: "https://esgf.nccs.nasa.gov/thredds/dodsC/bypass/CREATE-IP/reanalysis/MERRA2/day/atmos/pr.ncml.html",
+    nativeResolution: "0.5° latitude × 0.625° longitude · daily mean precipitation flux",
+    firstDate: "1980-01-01",
+    lastDate: "2019-12-31",
+    supportedResolutions: ["daily"] as const,
+    extractionFamily: "daily-grid" as const,
+  },
+  persiannCdr: {
+    dataset: "PERSIANN-CDR daily precipitation v1r1",
+    provider: "NOAA NCEI / UC Irvine CHRS",
+    retrievalService: "NOAA NCEI ERDDAP · PERSIANN-CDR",
+    providerUrl: "https://www.ncei.noaa.gov/products/climate-data-records/precipitation-persiann",
+    nativeResolution: "0.25° daily satellite climate data record · 60°S to 60°N",
+    firstDate: "1983-01-01",
+    supportedResolutions: ["daily"] as const,
+    extractionFamily: "daily-grid" as const,
+  },
+  cpcUnified: {
+    dataset: "CPC Global Unified Gauge-Based daily precipitation",
+    provider: "NOAA Climate Prediction Center / Physical Sciences Laboratory",
+    retrievalService: "NOAA PSL NetCDF Subset Service · CPC Global Unified",
+    providerUrl: "https://psl.noaa.gov/data/gridded/data.cpc.globalprecip.html",
+    nativeResolution: "0.5° daily gauge-based land grid",
+    firstDate: "1979-01-01",
+    supportedResolutions: ["daily"] as const,
+    extractionFamily: "daily-grid" as const,
+  },
 } as const;
+
+export function onlineSourceLastDate(source: LiveOnlineSource) {
+  return source === "merra2" ? LIVE_SOURCE_CONFIG.merra2.lastDate : undefined;
+}
 
 export const IFS_PRECIPITATION_NOTICE =
   "ECMWF IFS is an operational model-analysis archive from 2017, not a homogeneous long-term reanalysis or a rain gauge. Model upgrades can affect consistency; its short record limits rare-event inference. District extraction uses a representative 0.1° request mesh mapped to nearest IFS cells, not an exact native-grid area integral. This source shares Open-Meteo quotas with ERA5.";

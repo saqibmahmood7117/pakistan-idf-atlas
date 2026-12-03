@@ -11,12 +11,15 @@ import {
   mergeDailyRecords,
   mergeHourlyRecords,
   nasaPowerRecords,
+  isDailyGridSource,
+  onlineSourceLastDate,
   pointBufferGeometry,
   powerDistrictGrid,
   reanalysisDistrictGrid,
   splitDateRange,
   validIsoDate,
   type LiveOnlineSource,
+  type DailyGridSource,
   type OnlineExtractionMetadata,
   type OnlineExtractionMode,
   type OnlineExtractionResponse,
@@ -26,6 +29,7 @@ import {
   type WeightedGridPoint,
 } from "../../../lib/online-precipitation";
 import type { DailyRecord, HourlyRecord } from "../../../lib/observed-idf";
+import { retrieveDailyGridPrecipitation } from "../../../lib/online-grid-precipitation";
 
 const CLIMATE_SERV_BASE = "https://climateserv.servirglobal.net/api";
 const OPEN_METEO_ARCHIVE = "https://archive-api.open-meteo.com/v1/archive";
@@ -73,15 +77,7 @@ function json(body: OnlineExtractionResponse, status = 200) {
 }
 
 function isSource(value: unknown): value is LiveOnlineSource {
-  return (
-    value === "era5" ||
-    value === "ifs" ||
-    value === "era5land" ||
-    value === "chirps" ||
-    value === "imerg" ||
-    value === "imergEarly" ||
-    value === "power"
-  );
+  return typeof value === "string" && Object.hasOwn(LIVE_SOURCE_CONFIG, value);
 }
 
 function isGeometry(value: unknown): value is OnlineGeometry {
@@ -96,6 +92,9 @@ function validateCommon(body: StartRequest | PollRequest) {
     throw new Error(ERA5_LAND_PRECIPITATION_NOTICE);
   if (body.mode !== "point" && body.mode !== "district") throw new Error("Choose point or district extraction.");
   if (!validIsoDate(body.start) || !validIsoDate(body.end) || body.start > body.end) throw new Error("Enter a valid extraction date range.");
+  if (isDailyGridSource(body.source) && (body.mode !== "point" || body.resolution === "hourly")) {
+    throw new Error(`${LIVE_SOURCE_CONFIG[body.source].dataset} supports daily point extraction in this connection.`);
+  }
   const resolution = body.resolution ?? "daily";
   if (resolution !== "daily" && resolution !== "hourly") throw new Error("Choose daily or hourly temporal resolution.");
   if (
@@ -115,10 +114,15 @@ function validateCommon(body: StartRequest | PollRequest) {
   if (years > maximumYears) throw new Error(`${resolution === "hourly" ? "Hourly" : "Daily"} online extraction is limited to ${maximumYears} calendar years per analysis.`);
   const firstDate = LIVE_SOURCE_CONFIG[body.source].firstDate;
   if (body.start < firstDate) throw new Error(`${LIVE_SOURCE_CONFIG[body.source].dataset} begins on ${firstDate}.`);
+  const lastDate = onlineSourceLastDate(body.source);
+  if (lastDate && body.end > lastDate) throw new Error(`${LIVE_SOURCE_CONFIG[body.source].dataset} is available through ${lastDate} in this archive.`);
   if (body.mode === "point") {
     if (!Number.isFinite(body.latitude) || !Number.isFinite(body.longitude) || Number(body.latitude) < -90 || Number(body.latitude) > 90 || Number(body.longitude) < -180 || Number(body.longitude) > 180) {
       throw new Error("Point extraction requires valid latitude and longitude.");
     }
+  }
+  if (body.source === "persiannCdr" && Math.abs(Number(body.latitude)) > 60) {
+    throw new Error("PERSIANN-CDR covers latitudes from 60°S to 60°N.");
   }
 }
 
@@ -566,6 +570,27 @@ async function extractNasaPower(body: StartRequest) {
   return json({ status: "complete", progress: 100, records, metadata });
 }
 
+async function extractDailyGrid(body: StartRequest, source: DailyGridSource) {
+  const { start, end } = body;
+  const latitude = Number(body.latitude), longitude = Number(body.longitude);
+  const config = LIVE_SOURCE_CONFIG[source];
+  const { records, cell } = await retrieveDailyGridPrecipitation({ source, start, end, latitude, longitude }, providerFetch);
+  const sourceCaveat = source === "merra2"
+    ? "This NCCS archive covers 1980–2019. Original MERRA-2 PRECTOT is a separate precipitation variable from NASA POWER PRECTOTCORR. Daily mean flux is multiplied by 86,400 to give mm/day."
+    : source === "cpcUnified"
+      ? "CPC includes gauge measurements and can overlap with station validation networks. Check local gauge accumulation windows before comparing daily totals."
+      : "PERSIANN-CDR is a satellite-derived daily climate record with a publication lag. Check the returned dates before ranking.";
+  return json({ status: "complete", progress: 100, records, metadata: {
+    source, dataset: config.dataset, provider: config.provider, providerUrl: config.providerUrl,
+    retrievalService: config.retrievalService, nativeResolution: config.nativeResolution, temporalResolution: "daily",
+    extractionMode: "point", spatialMethod: "Daily precipitation at the provider's returned grid cell.", sourceCaveat,
+    requestedStart: start, requestedEnd: end, returnedStart: records[0].date, returnedEnd: records.at(-1)!.date,
+    acceptedRecords: records.length, requestedLatitude: latitude, requestedLongitude: longitude,
+    returnedLatitude: cell.latitude, returnedLongitude: cell.longitude, extractedGridCells: 1,
+    retrievedAt: new Date().toISOString(),
+  } });
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json() as StartRequest | PollRequest;
@@ -584,6 +609,8 @@ export async function POST(request: Request) {
       return await extractOpenMeteoReanalysis(body as StartRequest);
     if (body.source === "power")
       return await extractNasaPower(body as StartRequest);
+    if (isDailyGridSource(body.source))
+      return await extractDailyGrid(body as StartRequest, body.source);
     return await startClimateServ(body as StartRequest);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Online precipitation extraction failed.";

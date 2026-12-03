@@ -355,3 +355,9 @@ footer small { color: var(--muted); font-size: 9px; }
 .source-comparison-date { max-width: 245px; }
 .source-comparison-method { padding: 10px 0 0; border-top: 1px solid #c5dbdb; }
 .source-comparison-method p { margin-top: 8px; }
+.shap-plot-switch { display: flex; flex-wrap: wrap; gap: 6px; }
+.shap-plot-switch button { background: #fff; color: var(--teal); border: 1px solid #a2cac5; }
+.shap-plot-switch button[aria-pressed="true"] { color: #fff; background: var(--teal); border-color: var(--teal); }
+.source-ranking-provider-file { display: grid; gap: 6px; padding: 12px; border: 1px solid #c5dbdb; border-radius: 10px; }
+.source-ranking-provider-file input { max-width: 100%; }
+.source-ranking-provider-file button { justify-self: start; }

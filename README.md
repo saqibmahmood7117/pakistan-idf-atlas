@@ -97,6 +97,9 @@ not rainfall accuracy. Independently validate local gauge extremes before design
 | ERA5 | Open-Meteo Historical Weather API | Daily or hourly point/grid-cell data; district sampling where supported |
 | ECMWF IFS | Open-Meteo explicit `ecmwf_ifs` archive | Hourly or daily from 2017; point or sampled district mean |
 | CHIRPS | SERVIR ClimateSERV | Daily point or polygon statistics |
+| MERRA-2 original precipitation | [NASA NCCS CREATE-IP](https://esgf.nccs.nasa.gov/thredds/dodsC/bypass/CREATE-IP/reanalysis/MERRA2/day/atmos/pr.ncml.html) | Daily point extraction, 1980–2019 |
+| PERSIANN-CDR v1r1 | [NOAA NCEI](https://www.ncei.noaa.gov/products/climate-data-records/precipitation-persiann) | Daily point extraction with a publication lag; CSV/Excel import in Source ranking |
+| CPC Global Unified Gauge-Based | [NOAA PSL](https://psl.noaa.gov/data/gridded/data.cpc.globalprecip.html) | Daily 0.5° land-grid point extraction from 1979 |
 | NASA NEX-GDDP-CMIP6 v2 | NASA NCCS THREDDS/NCSS | Daily `pr`, one model/member/scenario at a time |
 | Gauge workbooks | Local Excel/CSV import | Daily, hourly, or sub-hourly observations |
 | Corrected CMIP6 results | Local Excel import | Model-specific 24-hour GEV return levels and ensemble spread |
@@ -120,15 +123,24 @@ the imported files remain in the browser workflow.
    The Atlas compares only dates available in the gauge and in every selected product.
 3. Keep **Mean absolute SHAP** to rank the products by their average absolute
    contributions on validation days. The largest value gets SHAP rank 1 and
-   equal scores share a rank. The **SHAP feature importance** plot shows the
-   same scores in mm and can be downloaded as a PNG or SVG. Select a validation
-   date to see the signed contributions.
+   equal scores share a rank. The **Beeswarm** shows a dot for each shared
+   validation day and product. The horizontal axis gives the signed contribution
+   in mm and blue-to-pink colour shows low-to-high daily rainfall within each
+   product. Switch to **Mean importance** for the bar chart. Both plots can be
+   downloaded as PNG or SVG. Select a validation date to inspect the individual
+   signed contributions.
 4. Review the error columns for how each source performs on its own. Use
    **Heavy-rain MAE** for errors at or above the training wet-day 95th percentile,
    **Annual-maximum MAE** for yearly peak-depth error, or **All-day RMSE** for
    general daily agreement. The SHAP rank is displayed in every ordering.
    Use a leading source for point IDF analysis to return to the Atlas with
    that daily product and gauge location selected.
+
+The MERRA-2 connection uses original PRECTOT, while NASA POWER uses the
+corrected PRECTOTCORR series. The selected MERRA-2 archive ends on 31 December
+2019. CPC includes station measurements, so check whether your validation
+station contributed to the grid. If NOAA's PERSIANN-CDR service is unavailable,
+import a daily PERSIANN-CDR file for the gauge location using the optional field.
 
 Two common calendar years with at least 90% of dates shared are the minimum
 for separate training and validation. The latest fifth of eligible years,

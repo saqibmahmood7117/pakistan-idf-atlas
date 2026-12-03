@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { comparePrecipitationSources, rankPrecipitationSources } from "../lib/precipitation-source-comparison.ts";
 import { shapImportanceAxis } from "../lib/shap-importance-chart.ts";
+import { layoutShapSwarm, SHAP_FEATURE_COLORS, signedShapAxis } from "../lib/shap-beeswarm.ts";
 
 function gaugeRecords(start = 2019, end = 2024) {
   const records = [];
@@ -20,6 +21,18 @@ test("the SHAP plot starts at zero and fits positive, small, and all-zero scores
   assert.ok(small.maximum >= 0.000026);
   assert.equal(small.ticks[0], 0);
   assert.equal(small.ticks.at(-1), small.maximum);
+});
+
+test("the beeswarm preserves signed impacts, colours by source depth, and stacks overlapping days", () => {
+  const axis = signedShapAxis(-7.1, 61.9);
+  assert.ok(axis.low <= -7.1 && axis.high >= 61.9 && axis.ticks.includes(0));
+  assert.deepEqual(signedShapAxis(0, 0), { low: -1, high: 1, ticks: [-1, -.5, 0, .5, 1] });
+  const dots = layoutShapSwarm([
+    { impact: -2, depth: 0 }, { impact: 1, depth: 20 }, { impact: 1, depth: 20 },
+  ], impact => 40 + impact * 10, 60);
+  assert.deepEqual(dots.map(dot => dot.x), [20, 50, 50]);
+  assert.deepEqual(dots.map(dot => dot.color), [0, SHAP_FEATURE_COLORS.length - 1, SHAP_FEATURE_COLORS.length - 1]);
+  assert.notEqual(dots[1].offset, dots[2].offset);
 });
 
 test("default ranking uses mean absolute SHAP even when standalone accuracy ranks differ", () => {

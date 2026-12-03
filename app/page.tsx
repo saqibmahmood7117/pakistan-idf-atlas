@@ -3,6 +3,7 @@ import IdfChartDownload from "./components/idf-chart-download";
 import PrecipitationSourceComparison from "./components/precipitation-source-comparison";
 import WatershedOutletMap from "./components/watershed-outlet-map";
 import { annualRainfallSummary } from "../lib/annual-rainfall";
+import { parseDailyGridCsv } from "../lib/online-grid-precipitation";
 import SpatialPrecipitationMap from "./components/spatial-precipitation-map";
 import { retrieveOpenMeteoSpatial, type SpatialRainSnapshot } from "../lib/spatial-precipitation";
 import { DEFAULT_DISTRICT_BOUNDARY } from "../lib/default-boundary";
@@ -80,6 +81,8 @@ import {
   mergeDailyRecords,
   mergeHourlyRecords,
   nasaPowerRecords,
+  isDailyGridSource,
+  onlineSourceLastDate,
   peakPreservingPrecipitationPlot,
   pointBufferGeometry,
   powerDistrictGrid,
@@ -3271,10 +3274,13 @@ export default function App() {
         : true),
     cmipCoordinateReady = coordinateValid && coordinateInsideCoverage;
   const latestCompleteYear = new Date().getUTCFullYear() - 1,
+    onlineLastAvailableDate = onlineSourceLastDate(onlineSource),
     onlineRequestedStart =
       onlineStart ||
       LIVE_SOURCE_CONFIG[onlineSource].firstDate,
-    onlineRequestedEnd = onlineEnd || `${latestCompleteYear}-12-31`;
+    requestedOnlineEnd = onlineEnd || `${latestCompleteYear}-12-31`,
+    onlineRequestedEnd = onlineLastAvailableDate && onlineLastAvailableDate < requestedOnlineEnd
+      ? onlineLastAvailableDate : requestedOnlineEnd;
   const currentOnlineSelectionKey = [
     onlineSource,
     onlineResolution,
@@ -4256,6 +4262,14 @@ export default function App() {
     }
     if (onlineSource === "era5land") {
       setOnlineMessage(ERA5_LAND_PRECIPITATION_NOTICE);
+      return;
+    }
+    if (isDailyGridSource(onlineSource) && spatialMode !== "point") {
+      setOnlineMessage(`${SOURCE_META[onlineSource].short} supports daily point extraction. Select point coordinates.`);
+      return;
+    }
+    if (onlineRequestedStart > onlineRequestedEnd) {
+      setOnlineMessage("Choose dates within the selected precipitation archive.");
       return;
     }
     if (spatialMode === "point" && !coordinateValid) {
@@ -6628,14 +6642,66 @@ export default function App() {
             disabled={onlineBusy || cmipBusy}
             onBusyChange={setSourceComparisonBusy}
             onUploadGauge={uploadSourceRankingGauge}
-            onUseSource={(source, point) => {
+            onUploadPersiann={async (file, point) => {
+              if (file.name.toLowerCase().endsWith(".csv")) {
+                const csv = await file.text();
+                if (/^time,longitude,latitude,precipitation\s*\n/i.test(csv.trimStart())) {
+                  const { records, cell } = parseDailyGridCsv(csv, { source: "persiannCdr" });
+                  if (!cell || !records.length) throw new Error("The NOAA file contained no usable daily precipitation values.");
+                  const longitudeDifference = Math.abs((cell.longitude - point.longitude + 540) % 360 - 180);
+                  if (Math.abs(cell.latitude - point.latitude) > .125001 || longitudeDifference > .125001) {
+                    throw new Error("The NOAA CSV grid cell does not match the gauge coordinates.");
+                  }
+                  return { records: assess(records).records, cell };
+                }
+              }
+              const parsed = await readObservedFile(file, "daily");
+              if (parsed.resolution !== "daily") throw new Error("Upload daily PERSIANN-CDR depths in millimetres.");
+              const { records } = assess(parsed.dailyRecords);
+              if (!records.length) throw new Error("The file contained no usable daily precipitation values.");
+              return { records };
+            }}
+            onUseSource={(source, point, uploaded) => {
               setOnlineSource(source);
               setOnlineResolution("daily");
+              const lastDate = onlineSourceLastDate(source);
+              if (lastDate) {
+                setOnlineStart(current => current > lastDate ? LIVE_SOURCE_CONFIG[source].firstDate : current);
+                setOnlineEnd(current => current > lastDate ? lastDate : current);
+              }
               setStationLat(String(point.latitude));
               setStationLon(String(point.longitude));
               setSpatialMode("point");
               setSourceTab("online");
-              setOnlineMessage(`Selected ${SOURCE_META[source].short} at the gauge location. Choose the date range and retrieve the daily series.`);
+              if (source === "persiannCdr" && uploaded) {
+                const { records, fileName, cell } = uploaded;
+                const start = records[0].date, end = records.at(-1)!.date;
+                const config = LIVE_SOURCE_CONFIG.persiannCdr;
+                setOnlineStart(start);
+                setOnlineEnd(end);
+                setOnlineRaw(records);
+                setOnlineHourlyRaw([]);
+                setOnlineMetadata({
+                  source, dataset: config.dataset, provider: config.provider, providerUrl: config.providerUrl,
+                  retrievalService: `Uploaded PERSIANN-CDR daily file · ${fileName}`, temporalResolution: "daily",
+                  extractionMode: "point", spatialMethod: "Uploaded daily precipitation depths for the gauge location.",
+                  sourceCaveat: "The uploaded file supplies the product series and its location. Verify the source grid coordinates from the download record.",
+                  nativeResolution: config.nativeResolution, requestedStart: start, requestedEnd: end,
+                  returnedStart: start, returnedEnd: end, acceptedRecords: records.length,
+                  requestedLatitude: point.latitude, requestedLongitude: point.longitude,
+                  returnedLatitude: cell?.latitude, returnedLongitude: cell?.longitude,
+                  extractedGridCells: cell ? 1 : undefined,
+                  retrievedAt: new Date().toISOString(),
+                });
+                setOnlineExtractionKey([source, "daily", "point", district, String(point.latitude), String(point.longitude), start, end].join("|"));
+                setOnlineProgress(100);
+                setOnlineQuotaBlocked(false);
+                setOnlinePlotInterval(records.length > 1500 ? "monthly" : "native");
+                setShowOnlinePrecipitationPlot(true);
+                setOnlineMessage(`Loaded ${records.length.toLocaleString()} daily PERSIANN-CDR values from ${fileName} for point IDF analysis.`);
+              } else {
+                setOnlineMessage(`Selected ${SOURCE_META[source].short} at the gauge location. Choose the date range and retrieve the daily series.`);
+              }
               window.location.hash = "#source";
             }}
             onSavePlot={save}
@@ -6661,8 +6727,7 @@ export default function App() {
             </p>
             <h1>Precipitation IDF Analysis</h1>
             <p>
-              Upload gauge data or retrieve ERA5, ECMWF IFS, ERA5-Land, CHIRPS, IMERG and
-              NASA POWER precipitation, or directly retrieve NASA
+              Upload gauge data, compare online precipitation products, or directly retrieve NASA
               NEX-GDDP-CMIP6 projections; quality-check, fit, compare,
               visualize and export a traceable analysis.
             </p>
@@ -7028,13 +7093,16 @@ export default function App() {
                   onChange={(e) => {
                     const next = e.target.value as LiveOnlineSource;
                     const nextFirstDate = LIVE_SOURCE_CONFIG[next].firstDate;
+                    const nextLastDate = onlineSourceLastDate(next);
                     setOnlineSource(next);
+                    if (isDailyGridSource(next)) setSpatialMode("point");
                     setOnlineQuotaBlocked(false);
                     setOnlineStart((current) =>
-                      !current || current < nextFirstDate
+                      !current || current < nextFirstDate || (nextLastDate && current > nextLastDate)
                         ? nextFirstDate
                         : current,
                     );
+                    if (nextLastDate) setOnlineEnd(current => current > nextLastDate ? nextLastDate : current);
                     setOnlineMessage(
                       "Choose the spatial mode and date range, then retrieve this provider series.",
                     );
@@ -7054,6 +7122,9 @@ export default function App() {
                     ERA5-Land · rainfall unavailable through this API
                   </option>
                   <option value="chirps">CHIRPS daily</option>
+                  <option value="merra2">MERRA-2 original daily · 1980–2019</option>
+                  <option value="persiannCdr">PERSIANN-CDR daily</option>
+                  <option value="cpcUnified">CPC Global Unified Gauge-Based daily</option>
                   <option value="imerg">NASA IMERG V07 Late daily</option>
                   <option value="imergEarly">
                     NASA IMERG V07 Early daily
@@ -7093,7 +7164,7 @@ export default function App() {
                       ? "CHIRPS is daily; shorter durations must be derived."
                       : onlineSource === "power"
                         ? "NASA POWER PRECTOTCORR is retrieved as corrected daily precipitation; shorter durations must be derived."
-                        : "This public IMERG connection is daily. NASA's native 30-minute archive requires authenticated access."}
+                        : isDailyGridSource(onlineSource) ? "This connection supports daily precipitation at the selected coordinates." : "This public IMERG connection is daily. NASA's native 30-minute archive requires authenticated access."}
                 </small>
               </label>
               <DistrictSelector district={district} onChange={chooseDistrict} disabled={onlineBusy || spatialMode === "point"} />
@@ -7105,6 +7176,7 @@ export default function App() {
                   min={
                     LIVE_SOURCE_CONFIG[onlineSource].firstDate
                   }
+                  max={onlineLastAvailableDate}
                   onChange={(e) => setOnlineStart(e.target.value)}
                   disabled={onlineBusy}
                 />
@@ -7121,11 +7193,12 @@ export default function App() {
                 <input
                   type="date"
                   value={onlineEnd}
+                  max={onlineLastAvailableDate}
                   onChange={(e) => setOnlineEnd(e.target.value)}
                   disabled={onlineBusy}
                 />
                 <small className="field-note">
-                  Blank defaults to the last complete calendar year.
+                  {onlineLastAvailableDate ? `Archive ends ${onlineLastAvailableDate}.` : "Blank defaults to the last complete calendar year."}
                 </small>
               </label>
             </div>
@@ -7147,7 +7220,8 @@ export default function App() {
                       ? ERA5_LAND_PRECIPITATION_NOTICE
                     : onlineSource === "power"
                       ? "Corrected daily MERRA-2 precipitation is retrieved through NASA POWER. District mode forms an approximate overlap-weighted mean from representative native cells; point mode uses the returned cell."
-                      : `Daily precipitation is retrieved through ClimateSERV using ${onlineSource === "chirps" ? "10-year" : "5-year"} processing jobs for reliability. The service calculates statistics for the submitted point buffer or exact district polygon.`}
+                      : isDailyGridSource(onlineSource) ? SOURCE_META[onlineSource].accessMode
+                        : `Daily precipitation is retrieved through ClimateSERV using ${onlineSource === "chirps" ? "10-year" : "5-year"} processing jobs for reliability. The service calculates statistics for the submitted point buffer or exact district polygon.`}
                 </small>
               </div>
               <button
@@ -7156,6 +7230,7 @@ export default function App() {
                 disabled={
                   onlineBusy || sourceComparisonBusy ||
                   onlineSource === "era5land" ||
+                  (isDailyGridSource(onlineSource) && spatialMode !== "point") ||
                   (spatialMode === "point" && !coordinateValid) ||
                   (spatialMode === "district" && !matchedBoundaryFeature)
                 }

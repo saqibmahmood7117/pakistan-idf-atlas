@@ -2,23 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 import ShapImportancePlot from "./shap-importance-plot";
+import ShapBeeswarmPlot from "./shap-beeswarm-plot";
 import { SOURCE_META } from "../../lib/idf-data";
 import { annualMaxima, type DailyRecord } from "../../lib/observed-idf";
-import { LIVE_SOURCE_CONFIG } from "../../lib/online-precipitation";
+import { LIVE_SOURCE_CONFIG, onlineSourceLastDate } from "../../lib/online-precipitation";
 import {
   comparePrecipitationSources, rankPrecipitationSources, SOURCE_RANKING_METRICS,
   type ComparableSource, type PrecipitationComparison, type RankingMetric,
 } from "../../lib/precipitation-source-comparison";
 
-const SOURCES: ComparableSource[] = ["era5", "ifs", "chirps", "imerg", "imergEarly", "power"];
+const SOURCES: ComparableSource[] = ["era5", "merra2", "persiannCdr", "cpcUnified", "power", "chirps", "ifs", "imerg", "imergEarly"];
 const DEFAULT_SOURCES: ComparableSource[] = ["era5", "chirps", "imerg"];
 const amount = (value: number | null) => value === null ? "—" : value.toFixed(2);
 
 type PointRequest = { latitude: number; longitude: number; start: string; end: string };
+type UploadedSource = { fileName: string; records: DailyRecord[]; cell?: { latitude: number; longitude: number } };
 
 export default function PrecipitationSourceComparison({
   gauge, gaugeName, gaugeFileName, stationLatitude, stationLongitude, disabled,
-  onUploadGauge, onUseSource, onBusyChange, onSavePlot, retrieve,
+  onUploadGauge, onUploadPersiann, onUseSource, onBusyChange, onSavePlot, retrieve,
 }: {
   gauge: DailyRecord[];
   gaugeName: string;
@@ -27,7 +29,8 @@ export default function PrecipitationSourceComparison({
   stationLongitude: string;
   disabled: boolean;
   onUploadGauge: (file: File) => Promise<string>;
-  onUseSource: (source: ComparableSource, point: Pick<PointRequest, "latitude" | "longitude">) => void;
+  onUploadPersiann: (file: File, point: Pick<PointRequest, "latitude" | "longitude">) => Promise<Omit<UploadedSource, "fileName">>;
+  onUseSource: (source: ComparableSource, point: Pick<PointRequest, "latitude" | "longitude">, uploaded?: UploadedSource) => void;
   onBusyChange: (busy: boolean) => void;
   onSavePlot: (blob: Blob, name: string) => void;
   retrieve: (
@@ -38,9 +41,12 @@ export default function PrecipitationSourceComparison({
   const [point, setPoint] = useState({ latitude: stationLatitude, longitude: stationLongitude });
   const [dates, setDates] = useState({ start: "", end: "" });
   const [metric, setMetric] = useState<RankingMetric>("meanAbsoluteShap");
+  const [plotMode, setPlotMode] = useState<"beeswarm" | "importance">("beeswarm");
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState("");
+  const [persiann, setPersiann] = useState<UploadedSource | null>(null);
+  const [persiannMessage, setPersiannMessage] = useState("");
   const [status, setStatus] = useState("");
   const [result, setResult] = useState<PrecipitationComparison | null>(null);
   const [eventDate, setEventDate] = useState("");
@@ -66,12 +72,36 @@ export default function PrecipitationSourceComparison({
       clearResult();
       setDates({ start: "", end: "" });
       setPoint({ latitude: "", longitude: "" });
+      setPersiann(null);
+      setPersiannMessage("");
       setUploadMessage(message);
     } catch (error) {
       setUploadMessage(error instanceof Error ? error.message : "Could not read the daily gauge file.");
     } finally {
       setUploading(false);
     }
+  }
+
+  async function uploadPersiann(file?: File) {
+    if (!file || uploading || busy) return;
+    setUploading(true);
+    try {
+      const imported = await onUploadPersiann(file, { latitude: Number(point.latitude), longitude: Number(point.longitude) });
+      setPersiann({ fileName: file.name, ...imported });
+      clearResult();
+      setPersiannMessage(`Loaded ${imported.records.length.toLocaleString()} daily PERSIANN-CDR values from ${file.name}.`);
+    } catch (error) {
+      setPersiannMessage(error instanceof Error ? error.message : "Could not read the PERSIANN-CDR file.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function updatePoint(next: typeof point) {
+    setPoint(next);
+    clearResult();
+    setPersiann(null);
+    setPersiannMessage("");
   }
 
   async function run() {
@@ -87,7 +117,8 @@ export default function PrecipitationSourceComparison({
     const gaugeStart = gauge[0]?.date, gaugeEnd = gauge.at(-1)?.date;
     if (!gaugeStart || !gaugeEnd) return;
     const start = [gaugeStart, dates.start, ...selected.map(id => LIVE_SOURCE_CONFIG[id].firstDate)].sort().at(-1)!;
-    const end = dates.end && dates.end < gaugeEnd ? dates.end : gaugeEnd;
+    const archiveEnds = selected.map(onlineSourceLastDate).filter(date => date !== undefined);
+    const end = [gaugeEnd, dates.end || gaugeEnd, ...archiveEnds].sort()[0];
     const reference = gauge.filter(row => row.date >= start && row.date <= end);
     const eligibleGaugeYears = annualMaxima(reference, 1).length;
     if (eligibleGaugeYears < 2) {
@@ -107,6 +138,10 @@ export default function PrecipitationSourceComparison({
       for (const [index, source] of selected.entries()) {
         controller.signal.throwIfAborted();
         const label = `${index + 1}/${selected.length} · ${SOURCE_META[source].short}`;
+        if (source === "persiannCdr" && persiann) {
+          candidates.push({ source, records: persiann.records });
+          continue;
+        }
         setStatus(`${label} · retrieving ${start} to ${end}…`);
         try {
           const cached = cache.current.get(source);
@@ -118,7 +153,9 @@ export default function PrecipitationSourceComparison({
           candidates.push({ source, records });
         } catch (error) {
           controller.signal.throwIfAborted();
-          throw new Error(`${SOURCE_META[source].short} retrieval failed. ${error instanceof Error ? error.message : "Retry the comparison."}`);
+          const message = error instanceof Error ? error.message : "Retry the comparison.";
+          const recovery = source === "persiannCdr" ? " You can upload its daily file for these coordinates and run the comparison again." : "";
+          throw new Error(`${SOURCE_META[source].short} retrieval failed. ${message}${recovery}`);
         }
       }
       const comparison = comparePrecipitationSources(reference, candidates);
@@ -150,6 +187,7 @@ export default function PrecipitationSourceComparison({
   const selectedEvent = result?.events.find(day => day.date === eventDate);
   const leaders = ranked.filter(row => row.rank === 1);
   const winner = leaders[0];
+  const plotReference = `${(gaugeName.trim() || "Daily gauge").slice(0, 60)} · ${Number(point.latitude).toFixed(4)}°, ${Number(point.longitude).toFixed(4)}°`;
 
   return (
     <div className="source-comparison-content">
@@ -173,12 +211,12 @@ export default function PrecipitationSourceComparison({
             <h2>Comparison settings</h2>
             <div className="source-comparison-fields">
               <label>Gauge latitude
-                <input type="number" min="-90" max="90" step="any" required value={point.latitude} disabled={busy}
-                  onChange={event => { setPoint({ ...point, latitude: event.target.value }); clearResult(); }} />
+                <input type="number" min="-90" max="90" step="any" required value={point.latitude} disabled={busy || uploading}
+                  onChange={event => updatePoint({ ...point, latitude: event.target.value })} />
               </label>
               <label>Gauge longitude
-                <input type="number" min="-180" max="180" step="any" required value={point.longitude} disabled={busy}
-                  onChange={event => { setPoint({ ...point, longitude: event.target.value }); clearResult(); }} />
+                <input type="number" min="-180" max="180" step="any" required value={point.longitude} disabled={busy || uploading}
+                  onChange={event => updatePoint({ ...point, longitude: event.target.value })} />
               </label>
               <label>Comparison start
                 <input type="date" value={dates.start} min={gauge[0].date} max={gauge.at(-1)?.date} disabled={busy}
@@ -189,7 +227,7 @@ export default function PrecipitationSourceComparison({
                   onChange={event => { setDates({ ...dates, end: event.target.value }); clearResult(); }} />
               </label>
             </div>
-            <p className="field-note">Blank dates use the available gauge span. The start is limited to the date from which all selected products are available.</p>
+            <p className="field-note">Blank dates use the gauge span and the availability limits of the selected products.</p>
             <fieldset className="source-comparison-choices" disabled={busy}>
               <legend>Daily sources</legend>
               {SOURCES.map(source => (
@@ -199,10 +237,29 @@ export default function PrecipitationSourceComparison({
                       setSelected(event.target.checked ? [...selected, source] : selected.filter(id => id !== source));
                       clearResult();
                     }} />
-                  <span>{SOURCE_META[source].short}</span>
+                  <span>{SOURCE_META[source].short}{source === "merra2" && " (1980–2019)"}</span>
                 </label>
               ))}
             </fieldset>
+            {selected.includes("persiannCdr") && (
+              <div className="source-ranking-provider-file">
+                <label>PERSIANN-CDR daily file (optional)
+                  <input type="file" accept=".csv,.xlsx,.xls" disabled={busy || uploading || !point.latitude.trim() || !point.longitude.trim()}
+                    onChange={event => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      void uploadPersiann(file);
+                    }} />
+                </label>
+                <p className="field-note">Enter the gauge coordinates first. Upload a NOAA point CSV or a file with Date and Precipitation (mm) columns for that location. The Atlas uses NOAA’s online series when this field is empty.</p>
+                {persiannMessage && <p role="status">{persiannMessage}</p>}
+                {persiann && <button type="button" className="secondary-action" disabled={busy} onClick={() => {
+                  setPersiann(null);
+                  setPersiannMessage("");
+                  clearResult();
+                }}>Use online PERSIANN-CDR</button>}
+              </div>
+            )}
             <div className="source-comparison-actions">
               <label>Rank by
                 <select value={metric} disabled={busy} onChange={event => setMetric(event.target.value as RankingMetric)}>
@@ -223,15 +280,22 @@ export default function PrecipitationSourceComparison({
             <h2>Ranking results</h2>
             <p>Training years {result.trainingYears.join(", ")} · {result.trainingDays.toLocaleString()} days. Validation years {result.validationYears.join(", ")} · {result.validationDays.toLocaleString()} days from {result.validationStart} to {result.validationEnd}.</p>
             <p className="field-note">SHAP rank 1 has the largest mean absolute contribution to the combined rainfall model. Equal values share a rank. The gauge errors show each product’s standalone accuracy.</p>
+            {persiann && selected.includes("persiannCdr") && <p className="field-note">PERSIANN-CDR validation depths came from {persiann.fileName}.</p>}
             <p className="field-note">{result.heavyDayCount
               ? `Heavy-rain MAE uses ${result.heavyDayCount.toLocaleString()} validation days with gauge rainfall at or above ${amount(result.heavyThresholdMm)} mm.`
               : "The validation years have no days meeting the training wet-day threshold. Use the annual-maximum error or all-day RMSE for this comparison."}</p>
-            <ShapImportancePlot
-              rows={shapRanked.map(row => ({ ...row, label: SOURCE_META[row.source].short }))}
-              validationLabel={`${result.validationDays.toLocaleString()} shared validation days · ${result.validationStart} to ${result.validationEnd}`}
-              reference={`${(gaugeName.trim() || "Daily gauge").slice(0, 60)} · ${Number(point.latitude).toFixed(4)}°, ${Number(point.longitude).toFixed(4)}°`}
-              onSave={onSavePlot}
-            />
+            <div className="shap-plot-switch" role="group" aria-label="SHAP plot type">
+              <button type="button" aria-pressed={plotMode === "beeswarm"} onClick={() => setPlotMode("beeswarm")}>Beeswarm</button>
+              <button type="button" aria-pressed={plotMode === "importance"} onClick={() => setPlotMode("importance")}>Mean importance</button>
+            </div>
+            {plotMode === "beeswarm" ? <ShapBeeswarmPlot result={result} reference={plotReference} onSave={onSavePlot} /> : (
+              <ShapImportancePlot
+                rows={shapRanked.map(row => ({ ...row, label: SOURCE_META[row.source].short }))}
+                validationLabel={`${result.validationDays.toLocaleString()} shared validation days · ${result.validationStart} to ${result.validationEnd}`}
+                reference={plotReference}
+                onSave={onSavePlot}
+              />
+            )}
             <div className="table-scroll" role="region" aria-label="Precipitation source SHAP ranks and validation scores" tabIndex={0}>
               <table>
                 <thead><tr>
@@ -256,7 +320,7 @@ export default function PrecipitationSourceComparison({
               <div className="source-comparison-actions">{leaders.map(row => (
                 <button key={row.source} type="button" disabled={disabled || uploading} onClick={() => onUseSource(row.source, {
                   latitude: Number(point.latitude), longitude: Number(point.longitude),
-                })}>Use {SOURCE_META[row.source].short} for point IDF</button>
+                }, row.source === "persiannCdr" ? persiann ?? undefined : undefined)}>Use {SOURCE_META[row.source].short} for point IDF</button>
               ))}</div>
             </div>
             <h3>SHAP contributions on a validation day</h3>
