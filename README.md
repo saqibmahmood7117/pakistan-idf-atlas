@@ -110,6 +110,29 @@ request mesh to nearest model cells and is explicitly approximate.
 No OpenAI API key is required. Provider requests use public data services and
 the imported files remain in the browser workflow.
 
+### Choose an online precipitation source with gauge validation and SHAP
+
+1. Upload daily gauge totals in millimetres. Align the gauge observation window
+   with the products’ daily accumulation windows.
+2. Open **Online source data → Compare online sources against a gauge with
+   SHAP**. Enter the gauge coordinates and choose two or more daily sources.
+   The Atlas compares only dates available in the gauge and in every selected product.
+3. Use **Heavy-rain MAE** to compare errors on validation days at or above the
+   training gauge’s 95th percentile of wet days (at least 1 mm). Select
+   **Annual-maximum MAE** for errors in each validation year’s maximum depth,
+   or **All-day RMSE** for general daily agreement. Lower error ranks first.
+4. Read the SHAP chart for mean absolute contributions and select a validation
+   date to see signed contributions. Use the validation score to select a source
+   for the gauge, dates, interval and objective evaluated.
+
+Two common calendar years with at least 90% of dates shared are the minimum
+for separate training and validation. The latest fifth of eligible years,
+rounded up, is held out. A ridge regression on standardized source depths uses
+a penalty of 0.01. Exact interventional linear SHAP attributes each prediction
+relative to the training gauge mean. For source *j*, its contribution is the
+coefficient in original units times the source depth minus its training mean.
+Correlated rainfall products can share influence. [Linear SHAP documentation](https://github.com/shap/shap/blob/master/shap/explainers/_linear.py)
+
 ## District spatial bias correction
 
 Select **CMIP6 projections**, an individual model and **District spatial series**.

@@ -1,5 +1,6 @@
 "use client";
 import IdfChartDownload from "./components/idf-chart-download";
+import PrecipitationSourceComparison from "./components/precipitation-source-comparison";
 import WatershedOutletMap from "./components/watershed-outlet-map";
 import { annualRainfallSummary } from "../lib/annual-rainfall";
 import SpatialPrecipitationMap from "./components/spatial-precipitation-map";
@@ -635,10 +636,10 @@ type DirectNasaPowerPayload = {
   geometry?: { coordinates?: unknown[] };
   properties?: { parameter?: Record<string, unknown> };
 };
-async function fetchNasaPowerInBrowser(url: string) {
+async function fetchNasaPowerInBrowser(url: string, signal?: AbortSignal) {
   const retryable = new Set([429, 502, 503, 504]);
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal });
     if (response.ok)
       return (await response.json()) as DirectNasaPowerPayload;
     if (!retryable.has(response.status) || attempt === 4)
@@ -652,6 +653,7 @@ async function fetchNasaPowerInBrowser(url: string) {
 async function extractNasaPowerInBrowser(
   request: DirectNasaPowerRequest,
   onProgress: (value: number) => void,
+  signal?: AbortSignal,
 ): Promise<OnlineExtractionResponse> {
   if (request.mode === "district" && !request.geometry)
     throw new Error("The selected district polygon is not available.");
@@ -689,7 +691,7 @@ async function extractNasaPowerInBrowser(
       url.searchParams.set("end", chunk.end.replaceAll("-", ""));
       url.searchParams.set("format", "JSON");
       url.searchParams.set("time-standard", "UTC");
-      const payload = await fetchNasaPowerInBrowser(url.toString());
+      const payload = await fetchNasaPowerInBrowser(url.toString(), signal);
       for (const record of nasaPowerRecords(payload)) {
         const current = weightedDates.get(record.date) ?? {
           weightedSum: 0,
@@ -801,12 +803,13 @@ async function fetchClimateServInBrowser(
     try {
       const response = await fetch(url, {
         ...init,
-        signal: controller.signal,
+        signal: init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal,
       });
       if (response.ok) return response;
       if (!retryable.has(response.status) || attempt === 4)
         throw new Error(`ClimateSERV returned HTTP ${response.status}.`);
     } catch (error) {
+      init?.signal?.throwIfAborted();
       if (attempt === 4) throw error;
     } finally {
       window.clearTimeout(timeout);
@@ -823,6 +826,7 @@ async function submitClimateServJobInBrowser(
   geometry: OnlineGeometry,
   start: string,
   end: string,
+  signal?: AbortSignal,
 ) {
   const form = new URLSearchParams({
     datatype: String(datatype),
@@ -842,6 +846,7 @@ async function submitClimateServJobInBrowser(
         "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
       },
       body: form.toString(),
+      signal,
     },
   );
   const payload: unknown = await response.json();
@@ -854,6 +859,7 @@ async function submitClimateServJobInBrowser(
 async function climateServInBrowser(
   request: DirectClimateServRequest,
   onProgress: (value: number) => void,
+  signal?: AbortSignal,
 ): Promise<OnlineExtractionResponse> {
   const config = LIVE_SOURCE_CONFIG[request.source];
   if (!("climateServDatatype" in config))
@@ -880,6 +886,7 @@ async function climateServInBrowser(
         geometry,
         chunk.start,
         chunk.end,
+        signal,
       );
       jobs.push({ id, ...chunk });
       onProgress(Math.round((10 * jobs.length) / chunks.length));
@@ -909,7 +916,7 @@ async function climateServInBrowser(
     url.searchParams.set("id", job.id);
     const response = await fetchClimateServInBrowser(
       url.toString(),
-      undefined,
+      { signal },
       25_000,
     );
     const payload: unknown = await response.json();
@@ -939,7 +946,7 @@ async function climateServInBrowser(
     url.searchParams.set("id", job.id);
     const response = await fetchClimateServInBrowser(
       url.toString(),
-      undefined,
+      { signal },
       60_000,
     );
     recordGroups.push(climateServRecords(await response.json()));
@@ -987,6 +994,80 @@ async function climateServInBrowser(
     retrievedAt: new Date().toISOString(),
   };
   return { status: "complete", progress: 100, records, metadata };
+}
+
+type OnlineSeriesRequest = Omit<DirectEra5Request, "source" | "bypassCache"> & { source: LiveOnlineSource };
+
+async function retrieveOnlineSeries(
+  request: OnlineSeriesRequest,
+  onProgress: (value: number) => void,
+  onMessage: (message: string) => void,
+  signal?: AbortSignal,
+): Promise<Extract<OnlineExtractionResponse, { status: "complete" }>> {
+  const { source } = request;
+  const post = async (action: "start" | "poll", jobs?: OnlineJob[]): Promise<OnlineExtractionResponse> => {
+    signal?.throwIfAborted();
+    const response = await fetch("/api/online-precipitation", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...request, action, jobs }),
+      signal,
+    });
+    const data: OnlineExtractionResponse = await response.json().catch(() => ({
+      status: "error",
+      error: `The shared retrieval route returned HTTP ${response.status}.`,
+    }));
+    if (data.status === "error") {
+      if (source === "power" && action === "start") {
+        onMessage("Retrying the official NASA POWER API directly from this browser…");
+        return extractNasaPowerInBrowser({ ...request, resolution: "daily" }, onProgress, signal);
+      }
+      if (source === "chirps" || source === "imerg" || source === "imergEarly") {
+        onMessage(`Retrying ${SOURCE_META[source].short} through ClimateSERV directly from this browser…`);
+        return climateServInBrowser({ ...request, source, action, jobs }, onProgress, signal);
+      }
+      if (action === "start" && (source === "era5" || source === "ifs" || source === "era5land") &&
+          /HTTP (429|502|503|504)|temporarily throttled|try again later/i.test(data.error)) {
+        onMessage(`Retrying ${SOURCE_META[source].short} directly from Open-Meteo…`);
+        return extractEra5InBrowser({ ...request, source }, onProgress, signal);
+      }
+      throw new Error(data.error);
+    }
+    if (!response.ok) throw new Error("The online extraction service rejected the request.");
+    return data;
+  };
+
+  let response: OnlineExtractionResponse;
+  if (source === "era5" || source === "ifs") {
+    onMessage(`Retrieving ${SOURCE_META[source].short} from Open-Meteo with a quota-bounded ${request.mode === "district" ? `${ERA5_DISTRICT_CELL_LIMIT[request.resolution]}-cell district sample` : "point request"}…`);
+    try {
+      response = await extractEra5InBrowser({ ...request, source }, onProgress, signal);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (!(error instanceof TypeError || (error instanceof Error && /failed to fetch|network|cors/i.test(error.message)))) {
+        throw error;
+      }
+      onMessage(`Retrying ${SOURCE_META[source].short} through the shared retrieval route…`);
+      response = await post("start");
+    }
+  } else {
+    response = await post("start");
+  }
+
+  for (let attempts = 0; response.status === "processing"; attempts += 1) {
+    signal?.throwIfAborted();
+    onProgress(response.progress);
+    onMessage(response.message);
+    if (attempts >= 180) {
+      throw new Error("The provider is still processing after nine minutes. Try a shorter record or try again later.");
+    }
+    const jobs = response.jobs;
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    response = await post("poll", jobs);
+  }
+  signal?.throwIfAborted();
+  if (response.status === "error") throw new Error(response.error);
+  return response;
 }
 
 type DirectEra5TemperatureRequest = {
@@ -3028,6 +3109,7 @@ export default function App() {
     [onlineMetadata, setOnlineMetadata] =
       useState<OnlineExtractionMetadata | null>(null),
     [onlineBusy, setOnlineBusy] = useState(false),
+    [sourceComparisonBusy, setSourceComparisonBusy] = useState(false),
     [onlineProgress, setOnlineProgress] = useState(0),
     [onlineMessage, setOnlineMessage] = useState(
       "Choose a source, temporal resolution and spatial mode, then retrieve the provider series.",
@@ -4163,6 +4245,7 @@ export default function App() {
     );
   }
   async function extractOnlinePrecipitation() {
+    if (sourceComparisonBusy) return;
     if (
       !Object.hasOwn(LIVE_SOURCE_CONFIG, onlineSource)
     ) {
@@ -4219,114 +4302,8 @@ export default function App() {
     setOnlineMessage(
       "Submitting the extraction request to the online provider…",
     );
-    const post = async (payload: Record<string, unknown>) => {
-      const response = await fetch("/api/online-precipitation", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      let data: OnlineExtractionResponse;
-      try {
-        data = (await response.json()) as OnlineExtractionResponse;
-      } catch {
-        data = {
-          status: "error",
-          error: `The shared retrieval route returned HTTP ${response.status}.`,
-        };
-      }
-      if (
-        data.status === "error" &&
-        payload.action === "start" &&
-        payload.source === "power"
-      ) {
-        setOnlineMessage(
-          "The shared retrieval route could not complete NASA POWER. Retrying the official POWER API directly from this browser…",
-        );
-        return await extractNasaPowerInBrowser(
-          {
-            resolution: "daily",
-            mode: payload.mode as "point" | "district",
-            start: String(payload.start),
-            end: String(payload.end),
-            latitude: payload.latitude as number | undefined,
-            longitude: payload.longitude as number | undefined,
-            geometry: payload.geometry as OnlineGeometry | undefined,
-            districtName: payload.districtName as string | undefined,
-            districtCode: payload.districtCode as string | undefined,
-            boundarySource: payload.boundarySource as string | undefined,
-            boundaryVersion: payload.boundaryVersion as string | undefined,
-            boundaryValidOn: payload.boundaryValidOn as string | undefined,
-          },
-          setOnlineProgress,
-        );
-      }
-      if (
-        data.status === "error" &&
-        (payload.source === "chirps" ||
-          payload.source === "imerg" ||
-          payload.source === "imergEarly")
-      ) {
-        setOnlineMessage(
-          `The shared retrieval route could not complete ${payload.source === "chirps" ? "CHIRPS" : payload.source === "imergEarly" ? "IMERG Early" : "IMERG Late"}. Retrying ClimateSERV directly from this browser…`,
-        );
-        return await climateServInBrowser(
-          {
-            action: payload.action as "start" | "poll",
-            source: payload.source,
-            mode: payload.mode as "point" | "district",
-            start: String(payload.start),
-            end: String(payload.end),
-            latitude: payload.latitude as number | undefined,
-            longitude: payload.longitude as number | undefined,
-            geometry: payload.geometry as OnlineGeometry | undefined,
-            jobs: payload.jobs as OnlineJob[] | undefined,
-            districtName: payload.districtName as string | undefined,
-            districtCode: payload.districtCode as string | undefined,
-            boundarySource: payload.boundarySource as string | undefined,
-            boundaryVersion: payload.boundaryVersion as string | undefined,
-            boundaryValidOn: payload.boundaryValidOn as string | undefined,
-          },
-          setOnlineProgress,
-        );
-      }
-      if (
-        data.status === "error" &&
-        payload.action === "start" &&
-        (payload.source === "era5" || payload.source === "era5land" || payload.source === "ifs") &&
-        /HTTP (429|502|503|504)|temporarily throttled|try again later/i.test(
-          data.error,
-        )
-      ) {
-        setOnlineMessage(
-          `The shared retrieval service is temporarily throttled. Retrying ${payload.source === "ifs" ? "ECMWF IFS" : payload.source === "era5land" ? "ERA5-Land" : "ERA5"} directly from this browser…`,
-        );
-        return await extractEra5InBrowser(
-          {
-            source: payload.source as "era5" | "era5land" | "ifs",
-            resolution: payload.resolution as OnlineTemporalResolution,
-            mode: payload.mode as "point" | "district",
-            start: String(payload.start),
-            end: String(payload.end),
-            latitude: payload.latitude as number | undefined,
-            longitude: payload.longitude as number | undefined,
-            geometry: payload.geometry as OnlineGeometry | undefined,
-            districtName: payload.districtName as string | undefined,
-            districtCode: payload.districtCode as string | undefined,
-            boundarySource: payload.boundarySource as string | undefined,
-            boundaryVersion: payload.boundaryVersion as string | undefined,
-            boundaryValidOn: payload.boundaryValidOn as string | undefined,
-          },
-          setOnlineProgress,
-        );
-      }
-      if (data.status === "error") throw new Error(data.error);
-      if (!response.ok)
-        throw new Error("The online extraction service rejected the request.");
-      return data;
-    };
     try {
-      const startPayload = {
-        action: "start",
+      const response = await retrieveOnlineSeries({
         source: onlineSource,
         resolution: onlineResolution,
         mode: spatialMode,
@@ -4334,116 +4311,13 @@ export default function App() {
         end: requestEnd,
         latitude: spatialMode === "point" ? coordinateLat : undefined,
         longitude: spatialMode === "point" ? coordinateLon : undefined,
-        geometry:
-          spatialMode === "district"
-            ? matchedBoundaryFeature?.geometry
-            : undefined,
-        districtName:
-          spatialMode === "district" ? matchedBoundaryIdentity?.name : undefined,
-        districtCode:
-          spatialMode === "district" ? matchedBoundaryIdentity?.code : undefined,
-        boundarySource:
-          spatialMode === "district" ? matchedBoundaryIdentity?.source : undefined,
-        boundaryVersion:
-          spatialMode === "district" ? matchedBoundaryIdentity?.version : undefined,
-        boundaryValidOn:
-          spatialMode === "district" ? matchedBoundaryIdentity?.validOn : undefined,
-      };
-      let response: OnlineExtractionResponse;
-      if (onlineSource === "era5" || onlineSource === "ifs") {
-        setOnlineMessage(
-          `Retrieving ${SOURCE_META[onlineSource].short} directly from Open-Meteo with a quota-bounded ${spatialMode === "district" ? `${ERA5_DISTRICT_CELL_LIMIT[onlineResolution]}-cell district sample` : "point request"}…`,
-        );
-        try {
-          response = await extractEra5InBrowser(
-            {
-              source: onlineSource,
-              resolution: onlineResolution,
-              mode: spatialMode,
-              start: requestStart,
-              end: requestEnd,
-              latitude: spatialMode === "point" ? coordinateLat : undefined,
-              longitude: spatialMode === "point" ? coordinateLon : undefined,
-              geometry:
-                spatialMode === "district"
-                  ? matchedBoundaryFeature?.geometry
-                  : undefined,
-              districtName:
-                spatialMode === "district"
-                  ? matchedBoundaryIdentity?.name
-                  : undefined,
-              districtCode:
-                spatialMode === "district"
-                  ? matchedBoundaryIdentity?.code
-                  : undefined,
-              boundarySource:
-                spatialMode === "district"
-                  ? matchedBoundaryIdentity?.source
-                  : undefined,
-              boundaryVersion:
-                spatialMode === "district"
-                  ? matchedBoundaryIdentity?.version
-                  : undefined,
-              boundaryValidOn:
-                spatialMode === "district"
-                  ? matchedBoundaryIdentity?.validOn
-                  : undefined,
-            },
-            setOnlineProgress,
-          );
-        } catch (error) {
-          if (
-            error instanceof TypeError ||
-            (error instanceof Error &&
-              /failed to fetch|network|cors/i.test(error.message))
-          ) {
-            setOnlineMessage(
-              `Direct browser access is unavailable. Retrying the same quota-bounded ${SOURCE_META[onlineSource].short} request through the shared route…`,
-            );
-            response = await post(startPayload);
-          } else {
-            throw error;
-          }
-        }
-      } else {
-        response = await post(startPayload);
-      }
-      let attempts = 0;
-      while (response.status === "processing") {
-        setOnlineProgress(response.progress);
-        setOnlineMessage(response.message);
-        if (attempts++ >= 180)
-          throw new Error(
-            "The provider is still processing after nine minutes. Please try a shorter record or try again later.",
-          );
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        const jobs: OnlineJob[] = response.jobs;
-        response = await post({
-          action: "poll",
-          source: onlineSource,
-          resolution: "daily",
-          mode: spatialMode,
-          start: requestStart,
-          end: requestEnd,
-          jobs,
-          latitude: spatialMode === "point" ? coordinateLat : undefined,
-          longitude: spatialMode === "point" ? coordinateLon : undefined,
-          districtName:
-            spatialMode === "district" ? matchedBoundaryIdentity?.name : undefined,
-          districtCode:
-            spatialMode === "district" ? matchedBoundaryIdentity?.code : undefined,
-          boundarySource:
-            spatialMode === "district" ? matchedBoundaryIdentity?.source : undefined,
-          boundaryVersion:
-            spatialMode === "district" ? matchedBoundaryIdentity?.version : undefined,
-          boundaryValidOn:
-            spatialMode === "district" ? matchedBoundaryIdentity?.validOn : undefined,
-        });
-      }
-      if (response.status !== "complete")
-        throw new Error(
-          "The provider did not return a completed precipitation series.",
-        );
+        geometry: spatialMode === "district" ? matchedBoundaryFeature?.geometry : undefined,
+        districtName: spatialMode === "district" ? matchedBoundaryIdentity?.name : undefined,
+        districtCode: spatialMode === "district" ? matchedBoundaryIdentity?.code : undefined,
+        boundarySource: spatialMode === "district" ? matchedBoundaryIdentity?.source : undefined,
+        boundaryVersion: spatialMode === "district" ? matchedBoundaryIdentity?.version : undefined,
+        boundaryValidOn: spatialMode === "district" ? matchedBoundaryIdentity?.validOn : undefined,
+      }, setOnlineProgress, setOnlineMessage);
       if (response.metadata.temporalResolution === "hourly") {
         setOnlineHourlyRaw(response.hourlyRecords ?? []);
         setOnlineRaw([]);
@@ -7205,7 +7079,7 @@ export default function App() {
                 className="primary-extract"
                 onClick={extractOnlinePrecipitation}
                 disabled={
-                  onlineBusy ||
+                  onlineBusy || sourceComparisonBusy ||
                   onlineSource === "era5land" ||
                   (spatialMode === "point" && !coordinateValid) ||
                   (spatialMode === "district" && !matchedBoundaryFeature)
@@ -7396,6 +7270,31 @@ export default function App() {
                   />
                 </section>
               )}
+            <PrecipitationSourceComparison
+              gauge={dailyQc.records}
+              gaugeName={name}
+              stationLatitude={stationLat}
+              stationLongitude={stationLon}
+              disabled={onlineBusy || cmipBusy}
+              onBusyChange={setSourceComparisonBusy}
+              onOpenObserved={() => { setObservedResolution("daily"); setSourceTab("observed"); }}
+              onUseSource={source => {
+                setOnlineSource(source);
+                setOnlineResolution("daily");
+                setOnlineMessage(`Selected ${SOURCE_META[source].short} for daily online analysis. Choose the location and date range, then retrieve the source series.`);
+              }}
+              retrieve={async (source, point, onMessage, signal) => {
+                const response = await retrieveOnlineSeries(
+                  { ...point, source, resolution: "daily", mode: "point" },
+                  progress => onMessage(`Retrieving daily values · ${progress}%`),
+                  onMessage, signal,
+                );
+                if (response.metadata.source !== source || response.metadata.temporalResolution !== "daily" || !response.records?.length) {
+                  throw new Error("The provider did not return a matching daily series.");
+                }
+                return response.records;
+              }}
+            />
             <details className="status-explainer">
               <summary>What happens after direct source retrieval?</summary>
               <p>
