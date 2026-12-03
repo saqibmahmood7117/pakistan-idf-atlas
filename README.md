@@ -114,16 +114,21 @@ the imported files remain in the browser workflow.
 
 1. Upload daily gauge totals in millimetres. Align the gauge observation window
    with the products’ daily accumulation windows.
-2. Open **Online source data → Rank online precipitation sources with SHAP**.
-   Enter the gauge coordinates and choose two or more daily sources.
+2. Open the separate **Source ranking** workspace from the header or from
+   **Online source data**. Upload the gauge file there or use the existing daily
+   gauge record, enter the coordinates and choose two or more daily sources.
    The Atlas compares only dates available in the gauge and in every selected product.
 3. Keep **Mean absolute SHAP** to rank the products by their average absolute
    contributions on validation days. The largest value gets SHAP rank 1 and
-   equal scores share a rank. Select a validation date to see the signed contributions.
+   equal scores share a rank. The **SHAP feature importance** plot shows the
+   same scores in mm and can be downloaded as a PNG or SVG. Select a validation
+   date to see the signed contributions.
 4. Review the error columns for how each source performs on its own. Use
    **Heavy-rain MAE** for errors at or above the training wet-day 95th percentile,
    **Annual-maximum MAE** for yearly peak-depth error, or **All-day RMSE** for
    general daily agreement. The SHAP rank is displayed in every ordering.
+   Use a leading source for point IDF analysis to return to the Atlas with
+   that daily product and gauge location selected.
 
 Two common calendar years with at least 90% of dates shared are the minimum
 for separate training and validation. The latest fifth of eligible years,

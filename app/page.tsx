@@ -3075,6 +3075,8 @@ export default function App() {
     [stationLat, setStationLat] = useState(""),
     [stationLon, setStationLon] = useState(""),
     [sourceTab, setSourceTab] = useState<SourceTab>("observed"),
+    [sourceRankingOpen, setSourceRankingOpen] = useState(false),
+    [sourceRankingGauge, setSourceRankingGauge] = useState<{ records: DailyRecord[]; fileName: string } | null>(null),
     [modelTab, setModelTab] = useState<"stationary" | "nonstationary">(
       "stationary",
     ),
@@ -4361,14 +4363,27 @@ export default function App() {
       setOnlineBusy(false);
     }
   }
+  async function readObservedFile(file: File, preferredResolution?: "daily" | "hourly") {
+    const XLSX = await import("xlsx");
+    return readObservedWorkbook(XLSX, await file.arrayBuffer(), { preferredResolution });
+  }
+  async function uploadSourceRankingGauge(file: File) {
+    const parsed = await readObservedFile(file, "daily");
+    if (parsed.resolution !== "daily") {
+      throw new Error("Source ranking requires a workbook of daily gauge totals in millimetres.");
+    }
+    const { records } = assess(parsed.dailyRecords);
+    if (!records.length) throw new Error("The file contained no usable daily gauge totals.");
+    setSourceRankingGauge({ records, fileName: file.name });
+    return `Loaded ${records.length.toLocaleString()} daily gauge records. Enter the gauge coordinates to compare products.`;
+  }
   async function uploadObservedWorkbook(
     file?: File,
     preferredResolution?: "daily" | "hourly",
   ) {
     if (!file) return;
     try {
-      const XLSX = await import("xlsx");
-      const parsed = readObservedWorkbook(XLSX, await file.arrayBuffer(), { preferredResolution }),
+      const parsed = await readObservedFile(file, preferredResolution),
         records =
           parsed.resolution === "hourly"
             ? parsed.hourlyRecords
@@ -6557,6 +6572,23 @@ export default function App() {
       window.alert(`Report export failed: ${error instanceof Error ? error.message : "Please try HTML or Print / Save PDF."}`);
     }
   }
+  useEffect(() => {
+    const syncWorkspace = () => setSourceRankingOpen(
+      window.location.hash === "#source-ranking" || window.location.hash === "#compare-online-sources",
+    );
+    syncWorkspace();
+    window.addEventListener("hashchange", syncWorkspace);
+    return () => window.removeEventListener("hashchange", syncWorkspace);
+  }, []);
+
+  useEffect(() => {
+    if (sourceRankingOpen) {
+      window.scrollTo(0, 0);
+    } else {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    }
+  }, [sourceRankingOpen]);
+
   return (
     <main data-native-workflow={sourceTab === "native"}>
       <style>{`main[data-native-workflow="true"] #curves, main[data-native-workflow="true"] #report, main[data-native-workflow="true"] .kpis {display:none!important}`}</style>
@@ -6568,6 +6600,8 @@ export default function App() {
         </a>
         <nav>
           <a href="#source">Data</a>
+          <a href="#source-ranking" aria-current={sourceRankingOpen ? "page" : undefined}
+            className={sourceRankingOpen ? "active" : undefined}>Source ranking</a>
           <a href="#boundary">Map</a>
           <a href={sourceTab === "native" ? "#native-subdaily-results" : "#curves"}>Analysis</a>
           <a href={sourceTab === "native" ? "#native-subdaily-report" : "#report"}>Report</a>
@@ -6578,6 +6612,47 @@ export default function App() {
           Professional analysis workspace
         </span>
       </header>
+      {sourceRankingOpen ? (
+        <section className="content-width source-ranking-workspace" id="source-ranking" aria-labelledby="source-ranking-title">
+          <div className="source-ranking-heading">
+            <a href="#top">Back to IDF Atlas</a>
+            <h1 id="source-ranking-title">Precipitation source ranking</h1>
+            <p>Rank daily products at a rain gauge and explore their SHAP feature importance.</p>
+          </div>
+          <PrecipitationSourceComparison
+            gauge={sourceRankingGauge?.records ?? dailyQc.records}
+            gaugeName={sourceRankingGauge?.fileName ?? name}
+            gaugeFileName={sourceRankingGauge?.fileName ?? dailyUploadAudit?.fileName}
+            stationLatitude={sourceRankingGauge ? "" : stationLat}
+            stationLongitude={sourceRankingGauge ? "" : stationLon}
+            disabled={onlineBusy || cmipBusy}
+            onBusyChange={setSourceComparisonBusy}
+            onUploadGauge={uploadSourceRankingGauge}
+            onUseSource={(source, point) => {
+              setOnlineSource(source);
+              setOnlineResolution("daily");
+              setStationLat(String(point.latitude));
+              setStationLon(String(point.longitude));
+              setSpatialMode("point");
+              setSourceTab("online");
+              setOnlineMessage(`Selected ${SOURCE_META[source].short} at the gauge location. Choose the date range and retrieve the daily series.`);
+              window.location.hash = "#source";
+            }}
+            onSavePlot={save}
+            retrieve={async (source, point, onMessage, signal) => {
+              const response = await retrieveOnlineSeries(
+                { ...point, source, resolution: "daily", mode: "point" },
+                progress => onMessage(`Retrieving daily values · ${progress}%`),
+                onMessage, signal,
+              );
+              if (response.metadata.source !== source || response.metadata.temporalResolution !== "daily" || !response.records?.length) {
+                throw new Error("The provider did not return a matching daily series.");
+              }
+              return response.records;
+            }}
+          />
+        </section>
+      ) : <>
       <section className="hero-section" id="top">
         <div className="hero-copy">
           <div>
@@ -7270,31 +7345,13 @@ export default function App() {
                   />
                 </section>
               )}
-            <PrecipitationSourceComparison
-              gauge={dailyQc.records}
-              gaugeName={name}
-              stationLatitude={stationLat}
-              stationLongitude={stationLon}
-              disabled={onlineBusy || cmipBusy}
-              onBusyChange={setSourceComparisonBusy}
-              onOpenObserved={() => { setObservedResolution("daily"); setSourceTab("observed"); }}
-              onUseSource={source => {
-                setOnlineSource(source);
-                setOnlineResolution("daily");
-                setOnlineMessage(`Selected ${SOURCE_META[source].short} for daily online analysis. Choose the location and date range, then retrieve the source series.`);
-              }}
-              retrieve={async (source, point, onMessage, signal) => {
-                const response = await retrieveOnlineSeries(
-                  { ...point, source, resolution: "daily", mode: "point" },
-                  progress => onMessage(`Retrieving daily values · ${progress}%`),
-                  onMessage, signal,
-                );
-                if (response.metadata.source !== source || response.metadata.temporalResolution !== "daily" || !response.records?.length) {
-                  throw new Error("The provider did not return a matching daily series.");
-                }
-                return response.records;
-              }}
-            />
+            <div className="source-download-card source-ranking-entry">
+              <div>
+                <strong>Gauge-based source ranking</strong>
+                <p>Compare daily precipitation products and download their SHAP feature-importance plot.</p>
+              </div>
+              <a className="source-ranking-link" href="#source-ranking">Open source ranking</a>
+            </div>
             <details className="status-explainer">
               <summary>What happens after direct source retrieval?</summary>
               <p>
@@ -11271,6 +11328,7 @@ export default function App() {
         Pakistan IDF Atlas · Dual-source edition · Results preserve source,
         model, method, uncertainty and boundary provenance.
       </footer>
+      </>}
     </main>
   );
 }

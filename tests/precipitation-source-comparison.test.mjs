@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { comparePrecipitationSources, rankPrecipitationSources } from "../lib/precipitation-source-comparison.ts";
+import { shapImportanceAxis } from "../lib/shap-importance-chart.ts";
 
 function gaugeRecords(start = 2019, end = 2024) {
   const records = [];
@@ -11,6 +12,15 @@ function gaugeRecords(start = 2019, end = 2024) {
   }
   return records;
 }
+
+test("the SHAP plot starts at zero and fits positive, small, and all-zero scores", () => {
+  assert.deepEqual(shapImportanceAxis(0), { maximum: 1, ticks: [0, .25, .5, .75, 1] });
+  assert.deepEqual(shapImportanceAxis(14.018), { maximum: 15, ticks: [0, 5, 10, 15] });
+  const small = shapImportanceAxis(0.000026);
+  assert.ok(small.maximum >= 0.000026);
+  assert.equal(small.ticks[0], 0);
+  assert.equal(small.ticks.at(-1), small.maximum);
+});
 
 test("default ranking uses mean absolute SHAP even when standalone accuracy ranks differ", () => {
   const gauge = gaugeRecords();

@@ -58,11 +58,12 @@ export default function IdfChartDownload({ svgId, fileStem, title, unit, onSave 
   svgId: string;
   fileStem: string;
   title: string;
-  unit: "mm/hr" | "inch/hr";
+  unit?: "mm/hr" | "inch/hr";
   onSave: (blob: Blob, name: string) => void;
 }) {
   const [pending, setPending] = useState<ChartFormat | null>(null);
   const [error, setError] = useState("");
+  const label = unit ? `${unit} chart` : title;
 
   async function download(format: ChartFormat) {
     setError("");
@@ -83,14 +84,14 @@ export default function IdfChartDownload({ svgId, fileStem, title, unit, onSave 
   }
 
   return <div className="idf-chart-download">
-    <div role="group" aria-label={`Download rainfall chart in ${unit}`} className="idf-chart-download-options">
+    <div role="group" aria-label={unit ? `Download rainfall chart in ${unit}` : `Download ${title}`} className="idf-chart-download-options">
       <span>Download chart</span>
       <button type="button" disabled={pending !== null} onClick={() => void download("png")}
-        aria-label={`Download ${unit} chart as PNG`} title="High-resolution PNG image">
+        aria-label={`Download ${label} as PNG`} title="High-resolution PNG image">
         {pending === "png" ? "Preparing…" : "PNG"}
       </button>
       <button type="button" disabled={pending !== null} onClick={() => void download("svg")}
-        aria-label={`Download ${unit} chart as SVG`} title="Scalable SVG vector">
+        aria-label={`Download ${label} as SVG`} title="Scalable SVG vector">
         {pending === "svg" ? "Preparing…" : "SVG"}
       </button>
     </div>
