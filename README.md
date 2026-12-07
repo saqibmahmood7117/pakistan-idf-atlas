@@ -12,8 +12,9 @@ models, and integrate model-specific bias-corrected CMIP6 projection results.
 - Retrieves live ERA5 precipitation through Open-Meteo and CHIRPS precipitation
   through ClimateSERV, with documented provider metadata and browser fallbacks.
 - Retrieves model-specific NASA NEX-GDDP-CMIP6 daily precipitation through the
-  NASA subset service. During an outage, the browser can open the matching
-  original annual NetCDF files from NASA Open Data for any supported GCM.
+  NASA subset service. Annual requests run in parallel, and completed years are
+  saved in the browser for the same model, file and location. If a subset is
+  unavailable, the Atlas opens that year's matching NASA Open Data NetCDF file.
 - Applies monthly multiplicative quantile delta mapping (QDM) against a gauge
   record or clearly labelled ERA5 reference before fitting future extremes.
 - Keeps models separate and summarizes corrected return levels as the
@@ -155,7 +156,8 @@ Correlated rainfall products can share influence. [Linear SHAP documentation](ht
 Select **CMIP6 projections**, an individual model and **District spatial series**.
 Load the verified polygon, retrieve the future GCM series, then choose **Automatic**
 or **ERA5 reanalysis** and click **Retrieve historical GCM & bias-correction
-reference**. The 1985–2014 historical GCM uses the same polygon/cell-weighting
+reference**. The Atlas retrieves the historical GCM series and ERA5 reference
+concurrently. The 1985–2014 historical GCM uses the same polygon/cell-weighting
 rule as the future extraction. ERA5 uses the documented representative-cell
 approximation over that polygon. At least 20 common eligible baseline years are
 required. Monthly QDM is applied after spatial aggregation and before extracting

@@ -111,6 +111,8 @@ import {
   type Cmip6GridSelection,
 } from "../lib/cmip6-online";
 import { findCmip6ArchiveCatalogue, type Cmip6CatalogueSelection } from "../lib/cmip6-archive-catalogue";
+import { readCmip6Year, retrieveCmip6Years, saveCmip6Year } from "../lib/cmip6-year-retrieval";
+import type { Cmip6GridLocation } from "../lib/cmip6-netcdf";
 import {
   monthlyMultiplicativeQdm,
   multiModelEnvelope,
@@ -207,10 +209,6 @@ const cmipEnsembleSelectionKey = ({
     method,
     durationBasis,
   ].join("|");
-const cmip6AnnualResponseCache = new Map<string, Cmip6AnnualResponse>();
-const CMIP6_ANNUAL_CACHE_LIMIT = 80;
-const cmip6PreferArchiveUntil = new Map<string, number>();
-
 type Cmip6RequestProgress = { signal?: AbortSignal; onArchiveProgress?: (message: string) => void };
 
 async function postCmip6<T>(
@@ -219,20 +217,19 @@ async function postCmip6<T>(
 ): Promise<T> {
   options.signal?.throwIfAborted();
   const cacheKey = payload.action === "year" && !payload.spatialDate ? JSON.stringify(payload) : "";
-  const cached = cacheKey ? cmip6AnnualResponseCache.get(cacheKey) : undefined;
-  if (cached) return cached as T;
+  if (cacheKey) {
+    const cached = await readCmip6Year<Cmip6AnnualResponse>(cacheKey, payload.year);
+    options.signal?.throwIfAborted();
+    if (cached) return cached as T;
+  }
 
   let response: Response;
-  const sourceKey = `${payload.model}|${payload.scenario}|${payload.member}`;
-  const timeout = AbortSignal.timeout(payload.action === "year" ? 125_000 : 65_000);
+  const timeout = AbortSignal.timeout(payload.action === "year" ? 60_000 : 65_000);
   try {
     response = await fetch("/api/cmip6-precipitation", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        ...payload, allowArchive: true,
-        preferArchive: payload.action === "year" && (cmip6PreferArchiveUntil.get(sourceKey) ?? 0) > Date.now(),
-      }),
+      body: JSON.stringify({ ...payload, allowArchive: true }),
       signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     });
   } catch {
@@ -240,7 +237,7 @@ async function postCmip6<T>(
     if (payload.action === "catalogue") {
       throw new Error("The live NASA catalogue could not be reached for this selection. Retry to check for matching precipitation files.");
     }
-    throw new Error(`The Atlas did not receive the ${payload.year} subset. Retry the same selection to reuse completed annual subsets in this tab.`);
+    throw new Error(`The Atlas did not receive the ${payload.year} subset. Retry the same selection to reuse completed annual subsets in this browser.`);
   }
   let data = await response.json().catch(() => null);
   if (!response.ok || !data || typeof data.error === "string") {
@@ -250,7 +247,6 @@ async function postCmip6<T>(
     if (typeof data.sourceFileUrl !== "string" || data.year !== payload.year) {
       throw new Error("The Atlas did not receive a matching NASA archive file.");
     }
-    cmip6PreferArchiveUntil.set(sourceKey, Date.now() + 120_000);
     const {processCmip6ArchiveInBrowser} = await import("../lib/cmip6-archive-browser");
     data = await processCmip6ArchiveInBrowser({
       sourceFileUrl: data.sourceFileUrl,
@@ -268,11 +264,7 @@ async function postCmip6<T>(
     if (data.year !== payload.year || !Array.isArray(data.records) || !data.records.length) {
       throw new Error(`The ${payload.year} subset contained no matching daily records.`);
     }
-    if (cmip6AnnualResponseCache.size >= CMIP6_ANNUAL_CACHE_LIMIT) {
-      const oldest = cmip6AnnualResponseCache.keys().next().value;
-      if (oldest) cmip6AnnualResponseCache.delete(oldest);
-    }
-    cmip6AnnualResponseCache.set(cacheKey, data as Cmip6AnnualResponse);
+    await saveCmip6Year(cacheKey, data as Cmip6AnnualResponse);
   }
   return data as T;
 }
@@ -286,13 +278,21 @@ function retrieveCmip6Catalogue(
   return indexed ?? postCmip6<Cmip6Catalogue>({ action: "catalogue", ...selection }, options);
 }
 
-async function loadCmip6Batch(requests: Promise<Cmip6AnnualResponse>[]) {
-  // Let every request in the batch finish so a retry can reuse valid years.
-  const responses = await Promise.allSettled(requests);
-  return responses.map(response => {
-    if (response.status === "rejected") throw response.reason;
-    return response.value;
-  });
+function retrieveCmip6AnnualSeries(
+  catalogue: Cmip6Catalogue,
+  location: Cmip6GridLocation,
+  options: Cmip6RequestProgress & { signal: AbortSignal },
+  onCompleted: (years: number) => void,
+) {
+  return retrieveCmip6Years(catalogue.files, file => postCmip6<Cmip6AnnualResponse>({
+    action: "year",
+    model: catalogue.model,
+    scenario: catalogue.scenario,
+    member: catalogue.selectedMember,
+    year: file.year,
+    fileName: file.fileName,
+    ...location,
+  }, options), onCompleted, options.signal);
 }
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -3150,7 +3150,7 @@ export default function App() {
     [cmipLoadedKey, setCmipLoadedKey] = useState(""),
     [cmipMetadata, setCmipMetadata] =
       useState<Cmip6ExtractionMetadata | null>(null),
-    [cmipBusy, setCmipBusy] = useState(false),
+    [cmipRetrievalMode, setCmipRetrievalMode] = useState<"future" | "baseline" | null>(null),
     [cmipProgress, setCmipProgress] = useState(0),
     [cmipDataMessage, setCmipDataMessage] = useState(
       "Choose a GCM, scenario, period and location, then retrieve the NASA daily precipitation series to plot and fit the IDF curves.",
@@ -3164,6 +3164,7 @@ export default function App() {
     ),
     [mapSelection, setMapSelection] = useState("Peshawar"),
     [districtLocked, setDistrictLocked] = useState(false);
+  const cmipBusy = cmipRetrievalMode !== null;
   const input = useRef<HTMLInputElement>(null),
     hourlyInput = useRef<HTMLInputElement>(null),
     covariateInput = useRef<HTMLInputElement>(null),
@@ -4471,8 +4472,7 @@ export default function App() {
     const [startYear, endYear] = cmipPeriod.split("-").map(Number);
     const controller = new AbortController();
     cmipRetrieval.current = controller;
-    const options = {signal: controller.signal, onArchiveProgress: setCmipDataMessage};
-    setCmipBusy(true);
+    setCmipRetrievalMode("future");
     setCmipProgress(1);
     setCmipDataMessage(
       `Checking the NASA catalogue for ${selectedCmipModel}, ${CMIP6_SCENARIOS[cmipScenario].label}…`,
@@ -4491,11 +4491,11 @@ export default function App() {
         startYear,
         endYear,
         ...spatialRequest,
-      }, options);
+      }, { signal: controller.signal });
       setCmipMember(catalogue.selectedMember);
       setCmipProgress(5);
       setCmipDataMessage(
-        `Found ${catalogue.files.length} annual files for ${catalogue.model}, ${catalogue.selectedMember} in ${catalogue.retrievalService ?? CMIP6_NCSS_SERVICE}. Retrieving precipitation. Completed years are cached in this tab.`,
+        `Found ${catalogue.files.length} annual files for ${catalogue.model}, ${catalogue.selectedMember}. Completed years are saved in this browser.`,
       );
       const groups: DailyRecord[][] = [];
       let maximumGridCells = 0;
@@ -4506,48 +4506,35 @@ export default function App() {
       const sourceTimeUnits = new Set<string>();
       const calendarConversions = new Set<string>();
       const retrievalServices = new Set<string>();
-      const batchSize = spatialMode === "district" ? 2 : 4;
-      for (let offset = 0; offset < catalogue.files.length; offset += batchSize) {
-        const batch = catalogue.files.slice(offset, offset + batchSize);
-        const annual = await loadCmip6Batch(batch.map(file => postCmip6<Cmip6AnnualResponse>({
-          action: "year",
-          model: selectedCmipModel,
-          scenario: cmipScenario,
-          member: catalogue.selectedMember,
-          year: file.year,
-          fileName: file.fileName,
-          ...spatialRequest,
-        }, options)));
-        for (const response of annual) {
-          retrievalServices.add(response.retrievalService ?? CMIP6_NCSS_SERVICE);
-          groups.push(response.records);
-          maximumGridCells = Math.max(
-            maximumGridCells,
-            Number(response.extractedGridCells) || 0,
-          );
-          returnedLatitude ??= response.returnedLatitude;
-          returnedLongitude ??= response.returnedLongitude;
-          if (gridSelection && response.gridSelection && gridSelection !== response.gridSelection) {
-            throw new Error("NASA annual files use different spatial selection rules for the active location.");
-          }
-          gridSelection ??= response.gridSelection ?? (response.nearestCellFallback ? "nearest" : undefined);
-          if (response.sourceCalendar)
-            sourceCalendars.add(response.sourceCalendar);
-          if (response.sourceTimeUnits)
-            sourceTimeUnits.add(response.sourceTimeUnits);
-          if (response.calendarConversion)
-            calendarConversions.add(response.calendarConversion);
+      let completedYears = 0;
+      const describeProgress = () => `${completedYears} of ${catalogue.files.length} NASA years ready`;
+      const annual = await retrieveCmip6AnnualSeries(catalogue, spatialRequest, {
+        signal: controller.signal,
+        onArchiveProgress: message => setCmipDataMessage(`${describeProgress()}. ${message}`),
+      }, completed => {
+        completedYears = completed;
+        setCmipProgress(Math.round(5 + (completed / catalogue.files.length) * 90));
+        setCmipDataMessage(`${describeProgress()} for ${catalogue.model}, ${catalogue.selectedMember}.`);
+      });
+      for (const response of annual) {
+        retrievalServices.add(response.retrievalService ?? CMIP6_NCSS_SERVICE);
+        groups.push(response.records);
+        maximumGridCells = Math.max(
+          maximumGridCells,
+          Number(response.extractedGridCells) || 0,
+        );
+        returnedLatitude ??= response.returnedLatitude;
+        returnedLongitude ??= response.returnedLongitude;
+        if (gridSelection && response.gridSelection && gridSelection !== response.gridSelection) {
+          throw new Error("NASA annual files use different spatial selection rules for the active location.");
         }
-        const completed = Math.min(
-          catalogue.files.length,
-          offset + batch.length,
-        );
-        setCmipProgress(
-          Math.round(5 + (completed / catalogue.files.length) * 90),
-        );
-        setCmipDataMessage(
-          `Retrieved ${completed} of ${catalogue.files.length} annual NASA subsets for ${catalogue.model}, ${catalogue.selectedMember}…`,
-        );
+        gridSelection ??= response.gridSelection ?? (response.nearestCellFallback ? "nearest" : undefined);
+        if (response.sourceCalendar)
+          sourceCalendars.add(response.sourceCalendar);
+        if (response.sourceTimeUnits)
+          sourceTimeUnits.add(response.sourceTimeUnits);
+        if (response.calendarConversion)
+          calendarConversions.add(response.calendarConversion);
       }
       controller.signal.throwIfAborted();
       const records = mergeDailyRecords(groups);
@@ -4641,7 +4628,7 @@ export default function App() {
       );
     } finally {
       cmipRetrieval.current = null;
-      setCmipBusy(false);
+      setCmipRetrievalMode(null);
     }
   }
   async function retrieveHistoricalCmipForBiasCorrection() {
@@ -4674,8 +4661,7 @@ export default function App() {
     }
     const controller = new AbortController();
     cmipRetrieval.current = controller;
-    const options = {signal: controller.signal, onArchiveProgress: setCmipHistoricalMessage};
-    setCmipBusy(true);
+    setCmipRetrievalMode("baseline");
     setCmipProgress(0);
     setCmipHistoricalMessage(`Checking the ${selectedCmipModel} historical catalogue for 1985–2014…`);
     try {
@@ -4683,15 +4669,24 @@ export default function App() {
       const catalogue = await retrieveCmip6Catalogue({
         model: selectedCmipModel, scenario: "historical", member: activeFutureMember ?? cmipMember,
         startYear: 1985, endYear: 2014, ...spatialRequest,
-      }, options);
+      }, { signal: controller.signal });
       if (activeFutureMember && catalogue.selectedMember !== activeFutureMember)
         throw new Error("Historical and future GCM realizations differ; retrieve matching model members before correction.");
-      setCmipHistoricalMessage(`Found ${catalogue.files.length} historical years for ${catalogue.selectedMember}. Retrieving ${shouldUseEra5 ? "the ERA5 reference" : "historical GCM precipitation"}…`);
+      let completedYears = 0;
+      let referenceProgress = shouldUseEra5 ? 0 : 100;
+      function reportProgress(detail?: string) {
+        if (controller.signal.aborted) return;
+        const years = `${completedYears} of ${catalogue.files.length} historical GCM years ready`;
+        const reference = shouldUseEra5 ? ` · ERA5 reference ${referenceProgress}%` : "";
+        setCmipProgress(Math.round(1 + 78 * completedYears / catalogue.files.length + 20 * referenceProgress / 100));
+        setCmipHistoricalMessage(`${years}${reference}.${detail ? ` ${detail}` : ""}`);
+      }
+      reportProgress();
 
-      let referenceCount = observedAms.length;
-      let referenceRecords = gaugeHistoricalQc.records;
-      let referenceMetadata: OnlineExtractionMetadata | null = null;
-      if (shouldUseEra5) {
+      async function retrieveReference() {
+        if (!shouldUseEra5) {
+          return { records: gaugeHistoricalQc.records, metadata: null, eligibleYears: gaugeHistoricalQc.eligibleYears };
+        }
         const era5Request: DirectEra5Request = {
           source: "era5",
           resolution: "daily",
@@ -4704,25 +4699,24 @@ export default function App() {
           start: "1985-01-01",
           end: "2014-12-31",
         };
+        const onProgress = (value: number) => {
+          referenceProgress = Math.max(referenceProgress, Math.min(99, value));
+          reportProgress();
+        };
         let era5 = await extractEra5InBrowser(
-          era5Request,
-          value => {
-            setCmipHistoricalMessage(`Retrieving ERA5 bias-correction reference… ${value}%`);
-            setCmipProgress(Math.round(0.2 * value));
-          },
-          controller.signal,
+          era5Request, onProgress, controller.signal,
         );
         let era5Records = era5.status === "complete" && era5.metadata.temporalResolution === "daily"
           ? (era5.records ?? [])
           : [];
         let era5Qc = assess(era5Records);
         if (era5Qc.eligibleYears < 20) {
-          setCmipHistoricalMessage(
+          reportProgress(
             `ERA5 reference was incomplete (${era5Qc.eligibleYears} eligible years). Refreshing the provider record and retrying missing coverage…`,
           );
           era5 = await extractEra5InBrowser(
             { ...era5Request, bypassCache: true },
-            value => setCmipHistoricalMessage(`Refreshing ERA5 bias-correction reference… ${value}%`),
+            () => reportProgress("Refreshing incomplete ERA5 coverage."),
             controller.signal,
           );
           era5Records = era5.status === "complete" && era5.metadata.temporalResolution === "daily"
@@ -4745,35 +4739,35 @@ export default function App() {
             `ERA5 supplied ${era5Qc.records.length.toLocaleString()} valid daily values and ${era5Qc.eligibleYears} eligible annual maxima for 1985–2014. Bias correction requires at least 20. Excluded years (<90% complete): ${excluded.length ? excluded.join(", ") : "none identified"}.`,
           );
         }
-        referenceRecords = era5Records;
-        referenceMetadata = era5.status === "complete" ? era5.metadata : null;
-        referenceCount = era5Qc.eligibleYears;
+        referenceProgress = 100;
+        reportProgress();
+        return { records: era5Records, metadata: era5.status === "complete" ? era5.metadata : null, eligibleYears: era5Qc.eligibleYears };
       }
-      setCmipHistoricalMessage(`Retrieving ${catalogue.files.length} historical GCM years for ${catalogue.selectedMember}…`);
+
+      const [responses, reference] = await Promise.all([
+        retrieveCmip6AnnualSeries(catalogue, spatialRequest, {
+          signal: controller.signal,
+          onArchiveProgress: reportProgress,
+        }, completed => {
+          completedYears = completed;
+          reportProgress();
+        }),
+        retrieveReference(),
+      ]);
+      const { records: referenceRecords, metadata: referenceMetadata, eligibleYears: referenceCount } = reference;
       const groups: DailyRecord[][] = [];
       let historicalGridCells = 0;
       let historicalGridSelection: Cmip6GridSelection | undefined;
       const historicalServices = new Set<string>();
-      const batchSize = spatialMode === "district" ? 2 : 5;
-      for (let offset = 0; offset < catalogue.files.length; offset += batchSize) {
-        const batch = catalogue.files.slice(offset, offset + batchSize);
-        const responses = await loadCmip6Batch(batch.map(file => postCmip6<Cmip6AnnualResponse>({
-          action: "year", model: selectedCmipModel, scenario: "historical", member: catalogue.selectedMember,
-          year: file.year, fileName: file.fileName, ...spatialRequest,
-        }, options)));
-        for (const response of responses) {
-          historicalServices.add(response.retrievalService ?? CMIP6_NCSS_SERVICE);
-          if (spatialMode === "district" && response.nearestCellFallback) throw new Error("The historical subset fell back to a single nearest grid cell. It cannot be used as a district spatial bias-correction series.");
-          if (historicalGridSelection && response.gridSelection && historicalGridSelection !== response.gridSelection) {
-            throw new Error("The historical NASA annual files use different spatial selection rules for the active location.");
-          }
-          historicalGridSelection ??= response.gridSelection;
-          historicalGridCells = Math.max(historicalGridCells, response.extractedGridCells);
-          groups.push(response.records);
+      for (const response of responses) {
+        historicalServices.add(response.retrievalService ?? CMIP6_NCSS_SERVICE);
+        if (spatialMode === "district" && response.nearestCellFallback) throw new Error("The historical subset fell back to a single nearest grid cell. It cannot be used as a district spatial bias-correction series.");
+        if (historicalGridSelection && response.gridSelection && historicalGridSelection !== response.gridSelection) {
+          throw new Error("The historical NASA annual files use different spatial selection rules for the active location.");
         }
-        const completed = Math.min(offset + batch.length, catalogue.files.length);
-        setCmipProgress(Math.round(20 + 80 * completed / catalogue.files.length));
-        setCmipHistoricalMessage(`Retrieved ${completed} of ${catalogue.files.length} historical GCM years…`);
+        historicalGridSelection ??= response.gridSelection;
+        historicalGridCells = Math.max(historicalGridCells, response.extractedGridCells);
+        groups.push(response.records);
       }
       controller.signal.throwIfAborted();
       const records = mergeDailyRecords(groups);
@@ -4801,14 +4795,18 @@ export default function App() {
       setCmipHistoricalRaw(records);
       setCmipMember(catalogue.selectedMember);
       setCmipHistoricalLoadedKey(cmipHistoricalKeyForMember(catalogue.selectedMember));
+      setCmipProgress(100);
       setCmipHistoricalMessage(`Historical comparison ready for ${spatialMode === "district" ? `${district} district spatial series` : "the project grid cell"}: ${matched.years.length} common eligible years; ${referenceCount} reference annual maxima. ${audit.correctionOrder} Correction is applied when a matching future series is available. ${shouldUseEra5 ? "This is reanalysis-corrected, not gauge-corrected." : ""}`);
     } catch (error) {
-      setCmipHistoricalMessage(controller.signal.aborted
+      const cancelled = controller.signal.aborted;
+      controller.abort();
+      setCmipProgress(0);
+      setCmipHistoricalMessage(cancelled
         ? "Baseline retrieval cancelled. Completed annual subsets can be reused on the next attempt."
         : error instanceof Error ? error.message : "Historical GCM retrieval failed.");
     } finally {
       cmipRetrieval.current = null;
-      setCmipBusy(false);
+      setCmipRetrievalMode(null);
     }
   }
   async function uploadCmipPrecipitation(file?: File) {
@@ -7595,7 +7593,7 @@ export default function App() {
                 <span>Official projection data access</span>
                 <strong>{SOURCE_META.cmip6.accessLabel}</strong>
                 <small>{SOURCE_META.cmip6.accessMode}</small>
-                <small>During a subset service outage, the Atlas can read the matching annual NASA files in your browser. The first run may take longer. Later runs can reuse the saved regional subsets.</small>
+                <small>Completed years are saved in this browser for the same selection. If NASA’s subset service fails for a year, the Atlas retrieves that year’s original file, which can take longer.</small>
               </div>
               <div className="source-download-actions">
                 <button
@@ -7609,7 +7607,7 @@ export default function App() {
                     (spatialMode === "district" && !matchedBoundaryFeature)
                   }
                 >
-                  {cmipBusy
+                  {cmipRetrievalMode === "future"
                     ? `Retrieving NASA data · ${cmipProgress}%`
                     : cmipSelectionMode === "individual"
                       ? "Retrieve GCM data & develop IDF"
@@ -7764,25 +7762,25 @@ export default function App() {
               {cmipActiveEnsembleModels.length > 0 && <p className="gcm-validation-message">Stored models for this exact Pakistan point, SSP, period, reference and fitting method: {cmipActiveEnsembleModels.map(item => item.model).join(", ")}. Ensemble output reports the model median with 10th–90th percentile bounds and remains unavailable until at least three corrected models are stored.</p>}
             </section>
             <div
-              className={`online-extraction-status ${cmipResultsReady ? "complete" : ""}`}
+              className={`online-extraction-status ${cmipResultsReady && !cmipBusy ? "complete" : ""}`}
               aria-live="polite"
             >
               <div>
                 <strong>
-                  {cmipImportedReady
+                  {cmipRetrievalMode === "baseline"
+                    ? "Retrieving historical GCM and bias-correction reference"
+                    : cmipBusy
+                    ? "Retrieving annual NASA subsets"
+                    : cmipImportedReady
                     ? "Bias-corrected CMIP6 ensemble imported"
                     : cmipDataReady
                     ? "Actual GCM precipitation fitted"
                     : cmipRaw.length
                       ? "Loaded GCM data does not match the active selection"
-                      : cmipBusy
-                        ? "Retrieving annual NASA subsets"
-                        : "GCM precipitation retrieval"}
+                      : "GCM precipitation retrieval"}
                 </strong>
                 <span>
-                  {cmipRaw.length && !cmipDataReady && !cmipImportedReady
-                    ? "The model, scenario, period or spatial selection changed after upload. Re-upload the matching file so the chart cannot be mislabelled."
-                    : cmipDataMessage}
+                  {cmipRetrievalMode === "baseline" ? cmipHistoricalMessage : cmipDataMessage}
                 </span>
               </div>
               {cmipBusy && (

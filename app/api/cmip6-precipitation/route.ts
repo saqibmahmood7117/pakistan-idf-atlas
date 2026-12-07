@@ -60,22 +60,25 @@ function isGeometry(value: unknown): value is OnlineGeometry {
 
 const retryableNasaStatuses = new Set([429, 500, 502, 503, 504]);
 
-async function nasaFetch(url: string, description: string, timeoutMs: number) {
+async function nasaFetch(url: string, description: string, timeoutMs: number, signal?: AbortSignal) {
   const deadline = Date.now() + timeoutMs;
   let failure = "did not respond";
   for (let attempt = 0; attempt < 3; attempt += 1) {
+    signal?.throwIfAborted();
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
     let response: Response | undefined;
     try {
+      const timeout = AbortSignal.timeout(Math.min(remaining, Math.floor(timeoutMs / 2)));
       response = await fetch(url, {
-        signal: AbortSignal.timeout(Math.min(remaining, Math.floor(timeoutMs / 2))),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: {
           accept:
             "application/x-netcdf,application/xml,text/csv,text/plain;q=0.9,*/*;q=0.1",
         },
       });
     } catch (error) {
+      signal?.throwIfAborted();
       failure = error instanceof Error && error.name === "TimeoutError"
         ? "exceeded the response time limit"
         : "could not be reached";
@@ -91,7 +94,7 @@ async function nasaFetch(url: string, description: string, timeoutMs: number) {
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
   throw new Error(
-    `NASA NCCS THREDDS ${failure} for ${description}. Retry the same selection to reuse completed annual subsets in this tab.`,
+    `NASA NCCS THREDDS ${failure} for ${description}. Retry the same selection to reuse completed annual subsets in this browser.`,
   );
 }
 
@@ -260,7 +263,7 @@ async function catalogue(body: CatalogueRequest) {
   });
 }
 
-async function annualSubset(body: YearRequest) {
+async function annualSubset(body: YearRequest, signal: AbortSignal) {
   const { model, scenario } = validateModelScenario(body);
   const modelFolder = cmip6ModelFolder(model);
   const member =
@@ -336,7 +339,8 @@ async function annualSubset(body: YearRequest) {
   } else {
     if (body.allowArchive === true && body.preferArchive === true) return usePublicArchive();
     try {
-      const response = await nasaFetch(url.toString(), `${model} ${scenario} ${member}, ${year}`, 110_000);
+      const timeout = body.allowArchive === true ? 45_000 : 110_000;
+      const response = await nasaFetch(url.toString(), `${model} ${scenario} ${member}, ${year}`, timeout, signal);
       const contentLength = Number(response.headers.get("content-length"));
       if (Number.isFinite(contentLength) && contentLength > 16_000_000) {
         await response.body?.cancel();
@@ -346,6 +350,7 @@ async function annualSubset(body: YearRequest) {
         ? parseCmip6NcssCsv(await response.text(), "point")
         : parseCmip6NcssNetcdf(await response.arrayBuffer(), "district", geometry, spatialDate);
     } catch (error) {
+      signal.throwIfAborted();
       // Use the identical annual file. A spatial-date absence is reported as
       // a model-calendar gap after the archive is decoded as well.
       if (body.allowArchive === true) return usePublicArchive();
@@ -377,7 +382,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as CatalogueRequest | YearRequest;
     if (body.action === "catalogue") return await catalogue(body);
-    if (body.action === "year") return await annualSubset(body);
+    if (body.action === "year") return await annualSubset(body, request.signal);
     throw new Error("Choose a supported CMIP6 retrieval action.");
   } catch (error) {
     const message =
