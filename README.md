@@ -13,8 +13,10 @@ models, and integrate model-specific bias-corrected CMIP6 projection results.
   through ClimateSERV, with documented provider metadata and browser fallbacks.
 - Retrieves model-specific NASA NEX-GDDP-CMIP6 daily precipitation through the
   NASA subset service. Annual requests run in parallel, and completed years are
-  saved in the browser for the same model, file and location. If a subset is
-  unavailable, the Atlas opens that year's matching NASA Open Data NetCDF file.
+  saved in the browser for the same model, file and location. If the subset
+  service fails, the Atlas server reads that year's matching NASA Open Data
+  NetCDF file as a stream and returns the point or district series. Browser
+  downloads of full files are available through an explicit recovery option.
 - Applies monthly multiplicative quantile delta mapping (QDM) against a gauge
   record or clearly labelled ERA5 reference before fitting future extremes.
 - Keeps models separate and summarizes corrected return levels as the
@@ -26,6 +28,12 @@ models, and integrate model-specific bias-corrected CMIP6 projection results.
 The application is a screening and analytical aid. It does not replace local
 gauge validation, governing design criteria, or independent hydrologic and
 engineering review.
+
+For models with a CF 360-day calendar, the Atlas maps each day to its relative
+position in the Gregorian year. It keeps all 360 original daily depths and
+leaves unassigned dates empty. Monthly QDM uses the aligned dates. The source
+calendar and conversion appear in the result metadata.
+[xarray calendar alignment reference](https://docs.xarray.dev/en/stable/generated/xarray.Dataset.convert_calendar.html)
 
 ## Reports and user manual
 

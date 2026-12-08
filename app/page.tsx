@@ -209,7 +209,11 @@ const cmipEnsembleSelectionKey = ({
     method,
     durationBasis,
   ].join("|");
-type Cmip6RequestProgress = { signal?: AbortSignal; onArchiveProgress?: (message: string) => void };
+type Cmip6RequestProgress = {
+  signal?: AbortSignal;
+  allowBrowserArchive?: boolean;
+  onArchiveProgress?: (message: string) => void;
+};
 
 async function postCmip6<T>(
   payload: { action: "catalogue" | "year" } & Record<string, unknown>,
@@ -224,12 +228,14 @@ async function postCmip6<T>(
   }
 
   let response: Response;
-  const timeout = AbortSignal.timeout(payload.action === "year" ? 60_000 : 65_000);
+  const timeout = AbortSignal.timeout(payload.action === "year" ? 110_000 : 65_000);
+  const request = payload.action === "catalogue" ? { ...payload, allowArchive: true }
+    : { ...payload, subsetArchive: true, allowArchive: options.allowBrowserArchive === true };
   try {
     response = await fetch("/api/cmip6-precipitation", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...payload, allowArchive: true }),
+      body: JSON.stringify(request),
       signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     });
   } catch {
@@ -3151,6 +3157,7 @@ export default function App() {
     [cmipMetadata, setCmipMetadata] =
       useState<Cmip6ExtractionMetadata | null>(null),
     [cmipRetrievalMode, setCmipRetrievalMode] = useState<"future" | "baseline" | null>(null),
+    [cmipBrowserArchive, setCmipBrowserArchive] = useState(false),
     [cmipProgress, setCmipProgress] = useState(0),
     [cmipDataMessage, setCmipDataMessage] = useState(
       "Choose a GCM, scenario, period and location, then retrieve the NASA daily precipitation series to plot and fit the IDF curves.",
@@ -3606,7 +3613,9 @@ export default function App() {
     const selection = {model:cmipMetadata.model,scenario:cmipMetadata.scenario,member:cmipMetadata.member,mode:"district",geometry:matchedBoundaryFeature.geometry};
     const catalogue = await postCmip6<Cmip6Catalogue>({action:"catalogue",...selection,startYear:year,endYear:year});
     const file=catalogue.files.find(file=>file.year===year);if(!file)throw Error("NASA has no matching spatial source file for this year.");
-    const value = await postCmip6<Cmip6AnnualResponse>({action:"year",...selection,member:catalogue.selectedMember,year,fileName:file.fileName,spatialDate:timestamp});
+    const value = await postCmip6<Cmip6AnnualResponse>({
+      action:"year",...selection,member:catalogue.selectedMember,year,fileName:file.fileName,spatialDate:timestamp,
+    }, { allowBrowserArchive: cmipBrowserArchive });
     if(!Array.isArray(value.spatialCells)||!value.spatialCells.length)throw Error("NASA returned no native spatial values for this date. Calendar gaps were not filled.");
     return {timestamp,cells:value.spatialCells,sourceUrl:value.providerSubsetUrl,source:`${cmipMetadata.model} · ${cmipMetadata.scenario} · ${cmipMetadata.member}`,retrievedAt:new Date().toISOString(),note:`Raw NASA source cells. ${cmip6DistrictMethod(value.gridSelection)} Footprints are clipped to the district for display. District QDM applies to the district daily series. Calendar ${value.sourceCalendar}. Valid cells ${value.spatialCells.length}/${value.extractedGridCells}.`};
   }
@@ -4495,7 +4504,7 @@ export default function App() {
       setCmipMember(catalogue.selectedMember);
       setCmipProgress(5);
       setCmipDataMessage(
-        `Found ${catalogue.files.length} annual files for ${catalogue.model}, ${catalogue.selectedMember}. Completed years are saved in this browser.`,
+        `Requesting ${catalogue.files.length} compact annual subsets for ${catalogue.model}, ${catalogue.selectedMember}.`,
       );
       const groups: DailyRecord[][] = [];
       let maximumGridCells = 0;
@@ -4510,6 +4519,7 @@ export default function App() {
       const describeProgress = () => `${completedYears} of ${catalogue.files.length} NASA years ready`;
       const annual = await retrieveCmip6AnnualSeries(catalogue, spatialRequest, {
         signal: controller.signal,
+        allowBrowserArchive: cmipBrowserArchive,
         onArchiveProgress: message => setCmipDataMessage(`${describeProgress()}. ${message}`),
       }, completed => {
         completedYears = completed;
@@ -4747,6 +4757,7 @@ export default function App() {
       const [responses, reference] = await Promise.all([
         retrieveCmip6AnnualSeries(catalogue, spatialRequest, {
           signal: controller.signal,
+          allowBrowserArchive: cmipBrowserArchive,
           onArchiveProgress: reportProgress,
         }, completed => {
           completedYears = completed;
@@ -7593,7 +7604,12 @@ export default function App() {
                 <span>Official projection data access</span>
                 <strong>{SOURCE_META.cmip6.accessLabel}</strong>
                 <small>{SOURCE_META.cmip6.accessMode}</small>
-                <small>Completed years are saved in this browser for the same selection. If NASA’s subset service fails for a year, the Atlas retrieves that year’s original file, which can take longer.</small>
+                <small>The Atlas server extracts compact point or district subsets from NASA's original files during a subset service outage. Completed years are saved in this browser.</small>
+                <label className="cmip-browser-archive">
+                  <input type="checkbox" checked={cmipBrowserArchive} disabled={cmipBusy}
+                    onChange={event => setCmipBrowserArchive(event.target.checked)} />
+                  Allow browser downloads of full annual files if server subsets fail
+                </label>
               </div>
               <div className="source-download-actions">
                 <button

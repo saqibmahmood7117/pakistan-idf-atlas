@@ -18,6 +18,7 @@ import {
 import { peshawarCmip6Archive } from "../../../lib/cmip6-archive-cache";
 import { findCmip6ArchiveCatalogue } from "../../../lib/cmip6-archive-catalogue";
 import { parseCmip6NcssNetcdf } from "../../../lib/cmip6-netcdf";
+import { CMIP6_ARCHIVE_SUBSET_SERVICE, retrieveCmip6ArchiveSubset } from "../../../lib/cmip6-archive-subset";
 import type { OnlineGeometry } from "../../../lib/online-precipitation";
 
 type CatalogueRequest = {
@@ -45,6 +46,7 @@ type YearRequest = {
   longitude?: unknown;
   geometry?: unknown;
   allowArchive?: unknown;
+  subsetArchive?: unknown;
   preferArchive?: unknown;
 };
 
@@ -307,14 +309,22 @@ async function annualSubset(body: YearRequest, signal: AbortSignal) {
     url.searchParams.set('time_start',spatialDate+'T00:00:00Z');url.searchParams.set('time_end',spatialDate+'T23:59:59Z');
   }else url.searchParams.set("time", "all");
   url.searchParams.set("addLatLon", "true");
-  if (body.mode === "point") {
+  const geometry = isGeometry(body.geometry) ? body.geometry : undefined;
+  const latitude = Number(body.latitude);
+  const longitude = Number(body.longitude);
+  const pointCsv = body.mode === "point" && body.subsetArchive !== true;
+  if (pointCsv) {
     url.searchParams.set("accept", "csv");
-    url.searchParams.set("latitude", Number(body.latitude).toFixed(5));
-    url.searchParams.set("longitude", Number(body.longitude).toFixed(5));
+    url.searchParams.set("latitude", latitude.toFixed(5));
+    url.searchParams.set("longitude", longitude.toFixed(5));
   } else {
     url.searchParams.set("accept", "netCDF");
-    const bounds = cmip6GeometryBounds(body.geometry as OnlineGeometry);
-    const padding = 0.13;
+    // A one-cell NetCDF subset keeps the CF time axis for point retrieval.
+    const cellLatitude = Math.min(89.875, Math.max(-59.875, Math.floor(latitude * 4) / 4 + .125));
+    const cellLongitude = Math.min(179.875, Math.floor(longitude * 4) / 4 + .125);
+    const bounds = body.mode === "district" ? cmip6GeometryBounds(geometry!)
+      : { north: cellLatitude, south: cellLatitude, east: cellLongitude, west: cellLongitude };
+    const padding = body.mode === "district" ? .13 : .001;
     url.searchParams.set("north", Math.min(90, bounds.north + padding).toFixed(5));
     url.searchParams.set("south", Math.max(-60, bounds.south - padding).toFixed(5));
     url.searchParams.set("east", Math.min(180, bounds.east + padding).toFixed(5));
@@ -322,16 +332,18 @@ async function annualSubset(body: YearRequest, signal: AbortSignal) {
     url.searchParams.set("horizStride", "1");
   }
 
-  const geometry = isGeometry(body.geometry) ? body.geometry : undefined;
   const archive = await peshawarCmip6Archive({ ...body, member, geometry });
   const archivedYear = archive?.files[fileName];
   const cached = archivedYear?.year === year && archivedYear.scenario === scenario ? archivedYear : null;
+  const sourceFileUrl = `${CMIP6_PUBLIC_ARCHIVE}/NEX-GDDP-CMIP6/${datasetPath}`;
   const usePublicArchive = () => Response.json({
     status: "archive",
     year,
-    sourceFileUrl: `${CMIP6_PUBLIC_ARCHIVE}/NEX-GDDP-CMIP6/${datasetPath}`,
+    sourceFileUrl,
     retrievalService: CMIP6_PUBLIC_ARCHIVE_SERVICE,
   });
+  let retrievalService = cached ? CMIP6_ARCHIVE_SERVICE : CMIP6_NCSS_SERVICE;
+  let subsetUrl = cached?.sourceUrl ?? url.toString();
   let parsed: ReturnType<typeof parseCmip6NcssCsv> | ReturnType<typeof parseCmip6NcssNetcdf>;
   if (cached) {
     const bytes = Uint8Array.from(atob(cached.netcdf), character => character.charCodeAt(0));
@@ -339,22 +351,42 @@ async function annualSubset(body: YearRequest, signal: AbortSignal) {
   } else {
     if (body.allowArchive === true && body.preferArchive === true) return usePublicArchive();
     try {
-      const timeout = body.allowArchive === true ? 45_000 : 110_000;
+      const timeout = body.subsetArchive === true ? 24_000 : body.allowArchive === true ? 45_000 : 110_000;
       const response = await nasaFetch(url.toString(), `${model} ${scenario} ${member}, ${year}`, timeout, signal);
       const contentLength = Number(response.headers.get("content-length"));
       if (Number.isFinite(contentLength) && contentLength > 16_000_000) {
         await response.body?.cancel();
         throw new Error("The annual district subset exceeds the interactive response limit.");
       }
-      parsed = body.mode === "point"
+      parsed = pointCsv
         ? parseCmip6NcssCsv(await response.text(), "point")
-        : parseCmip6NcssNetcdf(await response.arrayBuffer(), "district", geometry, spatialDate);
+        : parseCmip6NcssNetcdf(await response.arrayBuffer(), body.mode, geometry, spatialDate, { latitude, longitude });
+      if (spatialDate && !parsed.records.some(row => row.date === spatialDate))
+        throw new Error("NASA's subset service did not return the requested model date.");
     } catch (error) {
       signal.throwIfAborted();
-      // Use the identical annual file. A spatial-date absence is reported as
-      // a model-calendar gap after the archive is decoded as well.
-      if (body.allowArchive === true) return usePublicArchive();
-      throw error;
+      if (body.subsetArchive === true) {
+        try {
+          parsed = await retrieveCmip6ArchiveSubset(
+            sourceFileUrl, year,
+            { mode: body.mode, geometry, latitude, longitude },
+            AbortSignal.any([signal, AbortSignal.timeout(75_000)]),
+            spatialDate,
+          );
+          retrievalService = CMIP6_ARCHIVE_SUBSET_SERVICE;
+          subsetUrl = sourceFileUrl;
+        } catch (archiveError) {
+          signal.throwIfAborted();
+          if (body.allowArchive === true) return usePublicArchive();
+          const detail = archiveError instanceof Error && archiveError.name !== "TimeoutError"
+            ? archiveError.message : "The archive subset request exceeded its time limit.";
+          throw new Error(`NASA could not supply a compact subset for ${model} ${scenario} ${member}, ${year}. ${detail} Retry to reuse completed years in this browser.`);
+        }
+      } else if (body.allowArchive === true) {
+        return usePublicArchive();
+      } else {
+        throw error;
+      }
     }
   }
   return Response.json(
@@ -362,8 +394,8 @@ async function annualSubset(body: YearRequest, signal: AbortSignal) {
       status: "complete",
       year,
       records: spatialDate ? parsed.records.filter(row=>row.date===spatialDate) : parsed.records,
-      providerSubsetUrl: spatialDate ? (cached?.sourceUrl ?? url.toString()) : undefined,
-      retrievalService: cached ? CMIP6_ARCHIVE_SERVICE : CMIP6_NCSS_SERVICE,
+      providerSubsetUrl: spatialDate ? subsetUrl : undefined,
+      retrievalService,
       spatialCells: "spatialCells" in parsed ? parsed.spatialCells : undefined,
       extractedGridCells: parsed.extractedGridCells,
       returnedLatitude: parsed.returnedLatitude,
@@ -390,7 +422,7 @@ export async function POST(request: Request) {
         ? error.message
         : "CMIP6 precipitation retrieval failed.";
     const providerFailure =
-      /NASA NCCS THREDDS|NASA Open Data.*HTTP|NASA returned|NetCDF|network error|request window/i.test(
+      /NASA NCCS THREDDS|NASA Open Data.*HTTP|NASA could not supply|NASA returned|NetCDF|network error|request window/i.test(
         message,
       );
     return Response.json(

@@ -108,6 +108,7 @@ function gregorianTimeOffsetDate(value: number, units: string) {
 }
 
 const NO_LEAP_MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const THIRTY_DAY_MONTHS = Array<number>(12).fill(30);
 
 function fixedCalendarOrdinal(
   year: number,
@@ -152,21 +153,37 @@ function formatNoLeapDate(year: number, dayOfYear: number) {
   return `${String(year).padStart(4, "0")}-${String(month + 1).padStart(2, "0")}-${String(remaining + 1).padStart(2, "0")}`;
 }
 
-function noLeapTimeOffsetDate(value: number, units: string) {
+function fixedCalendarOffset(value: number, units: string, monthDays: number[]) {
   const parsed = parsedTimeUnits(units);
   const baseOrdinal = fixedCalendarOrdinal(
     parsed.year,
     parsed.month,
     parsed.day,
-    NO_LEAP_MONTH_DAYS,
+    monthDays,
   );
-  const wholeDayOrdinal = Math.floor(
+  const ordinal = Math.floor(
     baseOrdinal +
       (parsed.secondOfDay + value * parsed.multiplierSeconds) / 86_400 +
       1e-9,
   );
-  const { year, dayOfYear } = fixedCalendarYearDay(wholeDayOrdinal, 365);
+  if (!Number.isFinite(ordinal)) throw new Error("NASA returned an invalid NetCDF time coordinate.");
+  return ordinal;
+}
+
+function noLeapTimeOffsetDate(value: number, units: string) {
+  const { year, dayOfYear } = fixedCalendarYearDay(fixedCalendarOffset(value, units, NO_LEAP_MONTH_DAYS), 365);
   return formatNoLeapDate(year, dayOfYear);
+}
+
+function align360DayToYear(value: number, units: string) {
+  const { year, dayOfYear } = fixedCalendarYearDay(fixedCalendarOffset(value, units, THIRTY_DAY_MONTHS), 360);
+  const start = Date.parse(`${String(year).padStart(4, "0")}-01-01T00:00:00Z`);
+  const next = Date.parse(`${String(year + 1).padStart(4, "0")}-01-01T00:00:00Z`);
+  const targetDays = (next - start) / 86_400_000;
+  const position = (dayOfYear + 1) * targetDays / 360;
+  const lower = Math.floor(position);
+  const targetDay = position - lower === .5 && lower % 2 === 0 ? lower : Math.round(position);
+  return new Date(start + (targetDay - 1) * 86_400_000).toISOString().slice(0, 10);
 }
 
 export function cmip6NetcdfTimeDates(
@@ -175,6 +192,13 @@ export function cmip6NetcdfTimeDates(
   calendarValue: string,
 ) {
   const calendar = calendarValue.replaceAll("\0", "").trim().toLowerCase();
+  if (calendar === "360_day")
+    return {
+      dates: values.map(value => align360DayToYear(value, units)),
+      sourceCalendar: calendar,
+      calendarConversion:
+        "CF 360-day timestamps were aligned to the same relative position in the Gregorian year. All 360 daily precipitation amounts were retained. Unassigned dates remain missing and monthly QDM uses the aligned dates.",
+    };
   if (calendar === "365_day" || calendar === "noleap")
     return {
       dates: values.map((value) => noLeapTimeOffsetDate(value, units)),
@@ -248,6 +272,7 @@ export function parseCmip6NcssNetcdf(
   mode: "point" | "district",
   geometry?: OnlineGeometry,
   spatialDate?: string,
+  point?: Pick<Cmip6GridLocation, "latitude" | "longitude">,
 ) {
   const reader = new NetCDFReader(data);
   const timeVariable = findVariable(reader, ["time"]);
@@ -328,7 +353,7 @@ export function parseCmip6NcssNetcdf(
       indices[longitudePosition] = longitudeIndex;
       return precipitation[flatIndex(indices, dimensionSizes)];
     },
-  }, {mode, geometry}, spatialDate);
+  }, {mode, geometry, ...point}, spatialDate);
 }
 
 type Cmip6GridData = {

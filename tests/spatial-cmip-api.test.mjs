@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 import {CMIP6_MODELS} from '../lib/idf-data.ts';
 import {findCmip6ArchiveCatalogue} from '../lib/cmip6-archive-catalogue.ts';
 import {summarizeCmip6Grid} from '../lib/cmip6-netcdf.ts';
@@ -87,6 +88,51 @@ test('an unavailable NASA subset resolves to the exact archive file for another 
   assert.equal(result.year, 2041);
   assert.equal(result.sourceFileUrl, `https://nex-gddp-cmip6.s3.us-west-2.amazonaws.com/NEX-GDDP-CMIP6/GFDL-CM4_gr2/ssp585/r1i1p1f1/pr/${fileName}`);
  } finally { globalThis.fetch = original; }
+});
+
+test('the route streams an original archive into compact annual and selected-date results', async () => {
+ const data = gunzipSync(readFileSync(new URL('./fixtures/nex-archive-stream.nc.gz', import.meta.url)));
+ const original = globalThis.fetch;
+ const year = 2044, model = 'UKESM1-0-LL', member = 'r1i1p1f2';
+ const fileName = `pr_day_${model}_ssp245_${member}_gn_${year}_v2.0.nc`;
+ const geometry = {type:'Polygon',coordinates:[[[71.55,34.05],[71.7,34.05],[71.7,34.20],[71.55,34.20],[71.55,34.05]]]};
+ const request = {action:'year',model,scenario:'ssp245',member,year,fileName,mode:'district',geometry,subsetArchive:true};
+ let upstreamBytes = 0;
+ try {
+  globalThis.fetch = async (input, init) => {
+   const url = new URL(String(input));
+   if (url.hostname === 'ds.nccs.nasa.gov') return new Response('Subset service unavailable', {status:404});
+   assert.equal(url.hostname, 'nex-gddp-cmip6.s3.us-west-2.amazonaws.com');
+   assert.ok(url.pathname.endsWith(`/${model}/ssp245/${member}/pr/${fileName}`));
+   const [, start, end] = /^bytes=(\d+)-(\d+)$/.exec(init.headers.range).map(Number);
+   const last = Math.min(end, data.length - 1);
+   const bytes = data.subarray(start, last + 1);
+   upstreamBytes += bytes.length;
+   return new Response(bytes, {status:206,headers:{'content-range':`bytes ${start}-${last}/${data.length}`}});
+  };
+  const response = await call(request);
+  const json = await response.text();
+  const result = JSON.parse(json);
+  assert.equal(response.status, 200, json.slice(0, 350));
+  assert.equal(result.status, 'complete');
+  assert.match(result.retrievalService, /server-side native subset/);
+  assert.equal(result.sourceCalendar, '360_day');
+  assert.equal(result.records.length, 360);
+  assert.equal(result.records[0].date, '2044-01-01');
+  assert.equal(result.records.at(-1).date, '2044-12-31');
+  assert.equal(Math.max(...result.records.map(row => row.precipitationMm)), 17.28);
+  assert.ok(json.length < 30_000);
+
+  upstreamBytes = 0;
+  const snapshot = await call({...request, spatialDate:'2044-01-02'});
+  const snapshotData = await snapshot.json();
+  assert.equal(snapshot.status, 200, JSON.stringify(snapshotData).slice(0, 350));
+  assert.equal(snapshotData.records.length, 1);
+  assert.equal(snapshotData.spatialCells[0].precipitationMm.toFixed(2), '8.64');
+  assert.ok(upstreamBytes < data.length / 2);
+ } finally {
+  globalThis.fetch = original;
+ }
 });
 
 test('the published v2.0 index covers the baseline for every Atlas model and grid', () => {

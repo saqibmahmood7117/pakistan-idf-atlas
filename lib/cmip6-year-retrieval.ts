@@ -1,3 +1,5 @@
+import { validIsoDate } from "./online-precipitation.ts";
+
 const CONCURRENT_YEARS = 5;
 const ANNUAL_CACHE = "pakistan-idf-nasa-annual-v1";
 const SAVED_YEAR_LIMIT = 640;
@@ -50,7 +52,7 @@ async function cacheRequest(key: string) {
 
 function isFullYear(data: AnnualSeries | null, year: unknown) {
   return data?.year === year && Array.isArray(data?.records) && data.records.length >= 360 &&
-    data.records.every(record => typeof record?.date === "string" && record.date.startsWith(`${year}-`));
+    data.records.every(record => validIsoDate(record?.date) && record.date.startsWith(`${year}-`));
 }
 
 export async function readCmip6Year<T extends AnnualSeries>(key: string, year: unknown) {
