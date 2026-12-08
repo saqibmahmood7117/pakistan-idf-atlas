@@ -71,19 +71,31 @@ test('the archive respects district geometry during an upstream failure', async 
  } finally { globalThis.fetch = original; }
 });
 
-test('an unavailable NASA subset resolves to the exact archive file for another model grid', async () => {
+test('only an explicit full-file fallback can return a global archive URL', async () => {
  const original = globalThis.fetch;
  try {
+  const hosts = [];
   globalThis.fetch = async input => {
+   hosts.push(new URL(input).hostname);
    assert.match(String(input), /GFDL-CM4_gr2\/ssp585\/r1i1p1f1\/pr/);
-   return new Response('temporarily unavailable', {status:500});
+   return new Response('file unavailable', {status:404});
   };
   const fileName = 'pr_day_GFDL-CM4_ssp585_r1i1p1f1_gr2_2041_v2.0.nc';
-  const response = await call({
-   ...body, model:'GFDL-CM4 (gr2)', scenario:'ssp585', fileName, allowArchive:true,
-  });
+  const selection = {...body, model:'GFDL-CM4 (gr2)', scenario:'ssp585', fileName};
+  for (const flags of [{allowArchive:true}, {allowArchive:true,preferArchive:true}, {subsetArchive:true,allowArchive:false}]) {
+   hosts.length = 0;
+   const response = await call({...selection, ...flags});
+   const result = await response.json();
+   assert.equal(response.status, 502, JSON.stringify(result));
+   assert.match(result.error, /compact subset/);
+   assert.equal(result.sourceFileUrl, undefined);
+   assert.equal(new Set(hosts).size, 2);
+  }
+  hosts.length = 0;
+  const response = await call({...selection, subsetArchive:true, allowArchive:true});
   assert.equal(response.status, 200);
   const result = await response.json();
+  assert.equal(new Set(hosts).size, 2);
   assert.equal(result.status, 'archive');
   assert.equal(result.year, 2041);
   assert.equal(result.sourceFileUrl, `https://nex-gddp-cmip6.s3.us-west-2.amazonaws.com/NEX-GDDP-CMIP6/GFDL-CM4_gr2/ssp585/r1i1p1f1/pr/${fileName}`);
@@ -129,7 +141,8 @@ test('the route streams an original archive into compact annual and selected-dat
 
   upstreamBytes = 0;
   const previousSubsetCalls = subsetCalls;
-  const snapshot = await call({...request, spatialDate:'2044-01-02', preferCompactArchive:true});
+  // The older client sent only these two archive flags. It must receive actual cell values.
+  const snapshot = await call({...request, subsetArchive:undefined, allowArchive:true, preferArchive:true, spatialDate:'2044-01-02'});
   const snapshotData = await snapshot.json();
   assert.equal(snapshot.status, 200, JSON.stringify(snapshotData).slice(0, 350));
   assert.equal(snapshotData.records.length, 1);

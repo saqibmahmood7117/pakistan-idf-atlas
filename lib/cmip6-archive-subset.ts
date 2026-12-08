@@ -19,7 +19,7 @@ function rangeReader(url: string, signal: AbortSignal) {
         end >= MAX_ARCHIVE_BYTES || (fileSize !== undefined && end >= fileSize)) {
       throw new Error("NASA archive contains an invalid NetCDF file offset.");
     }
-    const response = await fetch(url, { signal, headers: { range: `bytes=${start}-${end}` } });
+    const response = await fetch(url, { signal, cache: "no-store", headers: { range: `bytes=${start}-${end}` } });
     const header = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get("content-range") ?? "");
     const total = Number(header?.[3]);
     if (response.status !== 206 || !response.body || !header || Number(header[1]) !== start ||

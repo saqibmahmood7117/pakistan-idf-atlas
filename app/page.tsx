@@ -253,6 +253,9 @@ async function postCmip6<T>(
   }
   if (data.ncssUnavailable === true) recordCmip6SubsetServiceFailure();
   if (data.status === "archive") {
+    if (options.allowBrowserArchive !== true) {
+      throw new Error(`The server offered a full NASA file for ${payload.year}. Refresh the Atlas and retry to request the compact subset. Completed years are saved in this browser.`);
+    }
     if (typeof data.sourceFileUrl !== "string" || data.year !== payload.year) {
       throw new Error("The Atlas did not receive a matching NASA archive file.");
     }
@@ -3160,7 +3163,7 @@ export default function App() {
     [cmipMetadata, setCmipMetadata] =
       useState<Cmip6ExtractionMetadata | null>(null),
     [cmipRetrievalMode, setCmipRetrievalMode] = useState<"future" | "baseline" | null>(null),
-    [cmipBrowserArchive, setCmipBrowserArchive] = useState(false),
+    [cmipArchiveOptInFor, setCmipArchiveOptInFor] = useState<string | null>(null),
     [cmipProgress, setCmipProgress] = useState(0),
     [cmipDataMessage, setCmipDataMessage] = useState(
       "Choose a GCM, scenario, period and location, then retrieve the NASA daily precipitation series to plot and fit the IDF curves.",
@@ -3435,6 +3438,8 @@ export default function App() {
       spatialMode === "point" ? stationLat : "district",
       spatialMode === "point" ? stationLon : "district",
     ].join("|"),
+    cmipArchiveSelection = `${currentCmipDataKey}|${cmipMember}`,
+    cmipBrowserArchive = cmipArchiveOptInFor === cmipArchiveSelection,
     cmipDataReady =
       cmipRaw.length > 0 &&
       cmipLoadedKey === currentCmipDataKey,
@@ -3618,7 +3623,7 @@ export default function App() {
     const file=catalogue.files.find(file=>file.year===year);if(!file)throw Error("NASA has no matching spatial source file for this year.");
     const value = await postCmip6<Cmip6AnnualResponse>({
       action:"year",...selection,member:catalogue.selectedMember,year,fileName:file.fileName,spatialDate:timestamp,
-    }, { allowBrowserArchive: cmipBrowserArchive });
+    });
     if(!Array.isArray(value.spatialCells)||!value.spatialCells.length)throw Error("NASA returned no native spatial values for this date. Calendar gaps were not filled.");
     return {timestamp,cells:value.spatialCells,sourceUrl:value.providerSubsetUrl,source:`${cmipMetadata.model} · ${cmipMetadata.scenario} · ${cmipMetadata.member}`,retrievedAt:new Date().toISOString(),note:`Raw NASA source cells. ${cmip6DistrictMethod(value.gridSelection)} Footprints are clipped to the district for display. District QDM applies to the district daily series. Calendar ${value.sourceCalendar}. Valid cells ${value.spatialCells.length}/${value.extractedGridCells}.`};
   }
@@ -4484,6 +4489,7 @@ export default function App() {
     const [startYear, endYear] = cmipPeriod.split("-").map(Number);
     const controller = new AbortController();
     cmipRetrieval.current = controller;
+    setCmipArchiveOptInFor(null);
     setCmipRetrievalMode("future");
     setCmipProgress(1);
     setCmipDataMessage(
@@ -4674,6 +4680,7 @@ export default function App() {
     }
     const controller = new AbortController();
     cmipRetrieval.current = controller;
+    setCmipArchiveOptInFor(null);
     setCmipRetrievalMode("baseline");
     setCmipProgress(0);
     setCmipHistoricalMessage(`Checking the ${selectedCmipModel} historical catalogue for 1985–2014…`);
@@ -7610,8 +7617,8 @@ export default function App() {
                 <small>The Atlas server extracts compact point or district subsets from NASA's original files during a subset service outage. Completed years are saved in this browser.</small>
                 <label className="cmip-browser-archive">
                   <input type="checkbox" checked={cmipBrowserArchive} disabled={cmipBusy}
-                    onChange={event => setCmipBrowserArchive(event.target.checked)} />
-                  Allow browser downloads of full annual files if server subsets fail
+                    onChange={event => setCmipArchiveOptInFor(event.target.checked ? cmipArchiveSelection : null)} />
+                  For the next retrieval only, allow full NASA file downloads if compact subsets fail (about 200 MB per year)
                 </label>
               </div>
               <div className="source-download-actions">

@@ -313,7 +313,10 @@ async function annualSubset(body: YearRequest, signal: AbortSignal) {
   const geometry = isGeometry(body.geometry) ? body.geometry : undefined;
   const latitude = Number(body.latitude);
   const longitude = Number(body.longitude);
-  const pointCsv = body.mode === "point" && body.subsetArchive !== true;
+  // Older dashboard tabs always sent allowArchive, even for an ordinary model switch.
+  const compactSubset = body.subsetArchive === true || body.allowArchive === true;
+  const allowBrowserArchive = body.subsetArchive === true && body.allowArchive === true;
+  const pointCsv = body.mode === "point" && !compactSubset;
   if (pointCsv) {
     url.searchParams.set("accept", "csv");
     url.searchParams.set("latitude", latitude.toFixed(5));
@@ -349,7 +352,7 @@ async function annualSubset(body: YearRequest, signal: AbortSignal) {
   let parsed: ReturnType<typeof parseCmip6NcssCsv> | ReturnType<typeof parseCmip6NcssNetcdf>;
 
   async function readNcss() {
-    const timeout = body.subsetArchive === true ? 24_000 : body.allowArchive === true ? 45_000 : 110_000;
+    const timeout = compactSubset ? 24_000 : 110_000;
     const response = await nasaFetch(url.toString(), `${model} ${scenario} ${member}, ${year}`, timeout, signal);
     const contentLength = Number(response.headers.get("content-length"));
     if (Number.isFinite(contentLength) && contentLength > 16_000_000) {
@@ -368,9 +371,9 @@ async function annualSubset(body: YearRequest, signal: AbortSignal) {
     const bytes = Uint8Array.from(atob(cached.netcdf), character => character.charCodeAt(0));
     parsed = parseCmip6NcssNetcdf(bytes, "district", geometry, spatialDate);
   } else {
-    if (body.allowArchive === true && body.preferArchive === true) return usePublicArchive();
-    if (body.subsetArchive === true) {
-      const order = body.preferCompactArchive === true ? ["archive", "ncss"] : ["ncss", "archive"];
+    if (compactSubset) {
+      const archiveFirst = body.preferCompactArchive === true || body.preferArchive === true;
+      const order = archiveFirst ? ["archive", "ncss"] : ["ncss", "archive"];
       let result: typeof parsed | undefined;
       let detail = "Neither NASA source returned a usable subset.";
       for (const service of order) {
@@ -397,18 +400,12 @@ async function annualSubset(body: YearRequest, signal: AbortSignal) {
         }
       }
       if (!result) {
-        if (body.allowArchive === true) return usePublicArchive();
+        if (allowBrowserArchive) return usePublicArchive();
         throw new Error(`NASA could not supply a compact subset for ${model} ${scenario} ${member}, ${year}. ${detail} Retry to reuse completed years in this browser.`);
       }
       parsed = result;
     } else {
-      try {
-        parsed = await readNcss();
-      } catch (error) {
-        signal.throwIfAborted();
-        if (body.allowArchive === true) return usePublicArchive();
-        throw error;
-      }
+      parsed = await readNcss();
     }
   }
   return Response.json(

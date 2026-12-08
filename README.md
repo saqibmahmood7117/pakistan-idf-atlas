@@ -17,7 +17,8 @@ models, and integrate model-specific bias-corrected CMIP6 projection results.
   service fails, the Atlas server reads that year's matching NASA Open Data
   NetCDF file as a stream and returns the point or district series. Repeated
   service failures temporarily put this compact archive path first across
-  model selections. Browser downloads of full files are an explicit option.
+  model selections. The optional full-file download applies to one retrieval
+  for the selected model, period and location.
 - Applies monthly multiplicative quantile delta mapping (QDM) against a gauge
   record or clearly labelled ERA5 reference before fitting future extremes.
 - Keeps models separate and summarizes corrected return levels as the
@@ -186,13 +187,14 @@ The Atlas uses native cell centres inside the polygon when available. For a
 polygon containing no cell centre, it weights intersecting cells by the area
 of their footprints inside that polygon. Both periods use the same rule.
 
-The [NASA public archive](https://registry.opendata.aws/nex-gddp-cmip6/) recovery
-route follows the selected model, scenario, member and annual file. A browser
-worker opens one uncached annual NetCDF at a time and saves a compact regional
-subset for reuse across selected districts and points. First-time transfers can
-be large. The retrieval status reports download progress and offers cancellation.
-Each selection depends on NASA publishing its exact files. The retrieval record
-and workbook include the service and spatial method.
+If NASA's subset service is unavailable, the Atlas server streams the matching
+annual file and sends the browser daily values for the selected point or district.
+Each model, member and year has its own source file. A first retrieval can take
+longer while the server reads it. A retry reuses completed years saved in the
+same browser. The optional full-file checkbox permits the browser to read the
+original files for one retrieval if both compact routes fail. An original file
+can exceed 200 MB per year. The retrieval record and workbook identify the service
+and spatial method. [NASA public archive](https://registry.opendata.aws/nex-gddp-cmip6/)
 
 The Atlas resolves known annual filenames locally using NASA's published v2.0
 precipitation inventory, including the 1985–2014 baseline for all 35 model/grid

@@ -19,5 +19,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check the Vercel production build
+        run: npx --no-install next build --webpack
       - run: npm test
       - run: npm run lint

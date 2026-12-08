@@ -16,10 +16,15 @@ const decoder = new TextDecoder();
 const signature = [137, 72, 68, 70, 13, 10, 26, 10];
 const view = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset, data.byteLength);
 const ascii = (data: Uint8Array, start: number, end: number) =>
-  decoder.decode(data.subarray(start, end)).replace(/\0.*$/s, "");
+  decoder.decode(data.subarray(start, end)).split("\0", 1)[0];
 
 function requireLayout(condition: unknown): asserts condition {
   if (!condition) throw new Error("NASA Open Data returned an unsupported NetCDF4 archive layout.");
+}
+
+// HDF5 marks an undefined eight-byte file address by setting every bit.
+function hasAddress(data: DataView, offset: number) {
+  return data.getUint32(offset, true) !== 0xffffffff || data.getUint32(offset + 4, true) !== 0xffffffff;
 }
 
 function integer(data: DataView, offset: number, width: number): number {
@@ -108,7 +113,7 @@ async function denseAttributes(read: ReadBytes, info: Uint8Array) {
   requireLayout(info[0] === 0);
   const addressOffset = info[1] & 1 ? 4 : 2;
   const fields = view(info);
-  if (fields.getBigUint64(addressOffset, true) === 0xffff_ffff_ffff_ffffn) return [];
+  if (!hasAddress(fields, addressOffset)) return [];
   const heapAddress = integer(fields, addressOffset, 8);
   const treeAddress = integer(fields, addressOffset + 8, 8);
   const [heap, tree] = await Promise.all([read(heapAddress, 146), read(treeAddress, 38)]);
@@ -144,7 +149,7 @@ async function denseAttributes(read: ReadBytes, info: Uint8Array) {
       requireLayout(size <= maxDirectSize);
       for (let column = 0; column < width; column += 1) {
         const offset = prefix + (row * width + column) * 8;
-        if (pointers.getBigUint64(offset, true) !== 0xffff_ffff_ffff_ffffn)
+        if (hasAddress(pointers, offset))
           blocks.push({ address: integer(pointers, offset, 8), size });
       }
     }
