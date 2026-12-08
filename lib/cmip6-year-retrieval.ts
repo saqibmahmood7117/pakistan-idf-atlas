@@ -8,6 +8,17 @@ const CACHE_AGE_MS = 30 * 86_400_000;
 type AnnualSeries = { year: number; records: { date: string }[] };
 const tabCache = new Map<string, AnnualSeries>();
 let writesSinceCleanup = 0;
+let lastNcssFailure = -Infinity;
+let preferArchiveUntil = 0;
+
+export function recordCmip6SubsetServiceFailure(now = Date.now()) {
+  if (now - lastNcssFailure < 60_000) preferArchiveUntil = now + 90_000;
+  lastNcssFailure = now;
+}
+
+export function preferCmip6CompactArchive(now = Date.now()) {
+  return preferArchiveUntil > now;
+}
 
 export async function retrieveCmip6Years<File, Result>(
   files: readonly File[],

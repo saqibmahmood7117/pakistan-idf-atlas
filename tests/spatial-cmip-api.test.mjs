@@ -97,11 +97,14 @@ test('the route streams an original archive into compact annual and selected-dat
  const fileName = `pr_day_${model}_ssp245_${member}_gn_${year}_v2.0.nc`;
  const geometry = {type:'Polygon',coordinates:[[[71.55,34.05],[71.7,34.05],[71.7,34.20],[71.55,34.20],[71.55,34.05]]]};
  const request = {action:'year',model,scenario:'ssp245',member,year,fileName,mode:'district',geometry,subsetArchive:true};
- let upstreamBytes = 0;
+ let upstreamBytes = 0, subsetCalls = 0;
  try {
   globalThis.fetch = async (input, init) => {
    const url = new URL(String(input));
-   if (url.hostname === 'ds.nccs.nasa.gov') return new Response('Subset service unavailable', {status:404});
+   if (url.hostname === 'ds.nccs.nasa.gov') {
+    subsetCalls++;
+    return new Response('Subset service unavailable', {status:503});
+   }
    assert.equal(url.hostname, 'nex-gddp-cmip6.s3.us-west-2.amazonaws.com');
    assert.ok(url.pathname.endsWith(`/${model}/ssp245/${member}/pr/${fileName}`));
    const [, start, end] = /^bytes=(\d+)-(\d+)$/.exec(init.headers.range).map(Number);
@@ -115,6 +118,7 @@ test('the route streams an original archive into compact annual and selected-dat
   const result = JSON.parse(json);
   assert.equal(response.status, 200, json.slice(0, 350));
   assert.equal(result.status, 'complete');
+  assert.equal(result.ncssUnavailable, true);
   assert.match(result.retrievalService, /server-side native subset/);
   assert.equal(result.sourceCalendar, '360_day');
   assert.equal(result.records.length, 360);
@@ -124,11 +128,13 @@ test('the route streams an original archive into compact annual and selected-dat
   assert.ok(json.length < 30_000);
 
   upstreamBytes = 0;
-  const snapshot = await call({...request, spatialDate:'2044-01-02'});
+  const previousSubsetCalls = subsetCalls;
+  const snapshot = await call({...request, spatialDate:'2044-01-02', preferCompactArchive:true});
   const snapshotData = await snapshot.json();
   assert.equal(snapshot.status, 200, JSON.stringify(snapshotData).slice(0, 350));
   assert.equal(snapshotData.records.length, 1);
   assert.equal(snapshotData.spatialCells[0].precipitationMm.toFixed(2), '8.64');
+  assert.equal(subsetCalls, previousSubsetCalls);
   assert.ok(upstreamBytes < data.length / 2);
  } finally {
   globalThis.fetch = original;

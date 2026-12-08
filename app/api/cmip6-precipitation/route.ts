@@ -47,6 +47,7 @@ type YearRequest = {
   geometry?: unknown;
   allowArchive?: unknown;
   subsetArchive?: unknown;
+  preferCompactArchive?: unknown;
   preferArchive?: unknown;
 };
 
@@ -344,47 +345,68 @@ async function annualSubset(body: YearRequest, signal: AbortSignal) {
   });
   let retrievalService = cached ? CMIP6_ARCHIVE_SERVICE : CMIP6_NCSS_SERVICE;
   let subsetUrl = cached?.sourceUrl ?? url.toString();
+  let ncssUnavailable = false;
   let parsed: ReturnType<typeof parseCmip6NcssCsv> | ReturnType<typeof parseCmip6NcssNetcdf>;
+
+  async function readNcss() {
+    const timeout = body.subsetArchive === true ? 24_000 : body.allowArchive === true ? 45_000 : 110_000;
+    const response = await nasaFetch(url.toString(), `${model} ${scenario} ${member}, ${year}`, timeout, signal);
+    const contentLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > 16_000_000) {
+      await response.body?.cancel();
+      throw new Error("The annual subset exceeds the interactive response limit.");
+    }
+    const result = pointCsv
+      ? parseCmip6NcssCsv(await response.text(), "point")
+      : parseCmip6NcssNetcdf(await response.arrayBuffer(), body.mode as "point" | "district", geometry, spatialDate, { latitude, longitude });
+    if (spatialDate && !result.records.some(row => row.date === spatialDate))
+      throw new Error("NASA's subset service did not return the requested model date.");
+    return result;
+  }
+
   if (cached) {
     const bytes = Uint8Array.from(atob(cached.netcdf), character => character.charCodeAt(0));
     parsed = parseCmip6NcssNetcdf(bytes, "district", geometry, spatialDate);
   } else {
     if (body.allowArchive === true && body.preferArchive === true) return usePublicArchive();
-    try {
-      const timeout = body.subsetArchive === true ? 24_000 : body.allowArchive === true ? 45_000 : 110_000;
-      const response = await nasaFetch(url.toString(), `${model} ${scenario} ${member}, ${year}`, timeout, signal);
-      const contentLength = Number(response.headers.get("content-length"));
-      if (Number.isFinite(contentLength) && contentLength > 16_000_000) {
-        await response.body?.cancel();
-        throw new Error("The annual district subset exceeds the interactive response limit.");
-      }
-      parsed = pointCsv
-        ? parseCmip6NcssCsv(await response.text(), "point")
-        : parseCmip6NcssNetcdf(await response.arrayBuffer(), body.mode, geometry, spatialDate, { latitude, longitude });
-      if (spatialDate && !parsed.records.some(row => row.date === spatialDate))
-        throw new Error("NASA's subset service did not return the requested model date.");
-    } catch (error) {
-      signal.throwIfAborted();
-      if (body.subsetArchive === true) {
+    if (body.subsetArchive === true) {
+      const order = body.preferCompactArchive === true ? ["archive", "ncss"] : ["ncss", "archive"];
+      let result: typeof parsed | undefined;
+      let detail = "Neither NASA source returned a usable subset.";
+      for (const service of order) {
         try {
-          parsed = await retrieveCmip6ArchiveSubset(
-            sourceFileUrl, year,
-            { mode: body.mode, geometry, latitude, longitude },
-            AbortSignal.any([signal, AbortSignal.timeout(75_000)]),
-            spatialDate,
-          );
-          retrievalService = CMIP6_ARCHIVE_SUBSET_SERVICE;
-          subsetUrl = sourceFileUrl;
-        } catch (archiveError) {
+          if (service === "archive") {
+            result = await retrieveCmip6ArchiveSubset(
+              sourceFileUrl, year,
+              { mode: body.mode, geometry, latitude, longitude },
+              AbortSignal.any([signal, AbortSignal.timeout(75_000)]),
+              spatialDate,
+            );
+            retrievalService = CMIP6_ARCHIVE_SUBSET_SERVICE;
+            subsetUrl = sourceFileUrl;
+          } else {
+            result = await readNcss();
+          }
+          break;
+        } catch (error) {
           signal.throwIfAborted();
-          if (body.allowArchive === true) return usePublicArchive();
-          const detail = archiveError instanceof Error && archiveError.name !== "TimeoutError"
-            ? archiveError.message : "The archive subset request exceeded its time limit.";
-          throw new Error(`NASA could not supply a compact subset for ${model} ${scenario} ${member}, ${year}. ${detail} Retry to reuse completed years in this browser.`);
+          if (error instanceof Error) {
+            detail = error.name === "TimeoutError" ? "The archive subset request exceeded its time limit." : error.message;
+            ncssUnavailable ||= /^NASA NCCS THREDDS (?:returned HTTP (?:429|500|502|503|504)|exceeded|could not be reached)/.test(error.message);
+          }
         }
-      } else if (body.allowArchive === true) {
-        return usePublicArchive();
-      } else {
+      }
+      if (!result) {
+        if (body.allowArchive === true) return usePublicArchive();
+        throw new Error(`NASA could not supply a compact subset for ${model} ${scenario} ${member}, ${year}. ${detail} Retry to reuse completed years in this browser.`);
+      }
+      parsed = result;
+    } else {
+      try {
+        parsed = await readNcss();
+      } catch (error) {
+        signal.throwIfAborted();
+        if (body.allowArchive === true) return usePublicArchive();
         throw error;
       }
     }
@@ -396,6 +418,7 @@ async function annualSubset(body: YearRequest, signal: AbortSignal) {
       records: spatialDate ? parsed.records.filter(row=>row.date===spatialDate) : parsed.records,
       providerSubsetUrl: spatialDate ? subsetUrl : undefined,
       retrievalService,
+      ncssUnavailable: ncssUnavailable || undefined,
       spatialCells: "spatialCells" in parsed ? parsed.spatialCells : undefined,
       extractedGridCells: parsed.extractedGridCells,
       returnedLatitude: parsed.returnedLatitude,

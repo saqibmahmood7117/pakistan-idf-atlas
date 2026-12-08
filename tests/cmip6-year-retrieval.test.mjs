@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readCmip6Year, retrieveCmip6Years, saveCmip6Year } from "../lib/cmip6-year-retrieval.ts";
+import {
+  preferCmip6CompactArchive, readCmip6Year, recordCmip6SubsetServiceFailure, retrieveCmip6Years, saveCmip6Year,
+} from "../lib/cmip6-year-retrieval.ts";
+
+test("repeated subset service outages temporarily prefer compact archive extraction across model selections", () => {
+  recordCmip6SubsetServiceFailure(1_000);
+  assert.equal(preferCmip6CompactArchive(1_001), false);
+  recordCmip6SubsetServiceFailure(2_000);
+  assert.equal(preferCmip6CompactArchive(2_001), true);
+  assert.equal(preferCmip6CompactArchive(92_000), false);
+});
 
 test("GCM year retrieval starts the next year as soon as a slot opens and preserves year order", async () => {
   const years = [2041, 2042, 2043, 2044, 2045, 2046, 2047];

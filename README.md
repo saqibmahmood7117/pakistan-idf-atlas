@@ -15,8 +15,9 @@ models, and integrate model-specific bias-corrected CMIP6 projection results.
   NASA subset service. Annual requests run in parallel, and completed years are
   saved in the browser for the same model, file and location. If the subset
   service fails, the Atlas server reads that year's matching NASA Open Data
-  NetCDF file as a stream and returns the point or district series. Browser
-  downloads of full files are available through an explicit recovery option.
+  NetCDF file as a stream and returns the point or district series. Repeated
+  service failures temporarily put this compact archive path first across
+  model selections. Browser downloads of full files are an explicit option.
 - Applies monthly multiplicative quantile delta mapping (QDM) against a gauge
   record or clearly labelled ERA5 reference before fitting future extremes.
 - Keeps models separate and summarizes corrected return levels as the

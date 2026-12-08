@@ -111,7 +111,9 @@ import {
   type Cmip6GridSelection,
 } from "../lib/cmip6-online";
 import { findCmip6ArchiveCatalogue, type Cmip6CatalogueSelection } from "../lib/cmip6-archive-catalogue";
-import { readCmip6Year, retrieveCmip6Years, saveCmip6Year } from "../lib/cmip6-year-retrieval";
+import {
+  preferCmip6CompactArchive, readCmip6Year, recordCmip6SubsetServiceFailure, retrieveCmip6Years, saveCmip6Year,
+} from "../lib/cmip6-year-retrieval";
 import type { Cmip6GridLocation } from "../lib/cmip6-netcdf";
 import {
   monthlyMultiplicativeQdm,
@@ -230,7 +232,7 @@ async function postCmip6<T>(
   let response: Response;
   const timeout = AbortSignal.timeout(payload.action === "year" ? 110_000 : 65_000);
   const request = payload.action === "catalogue" ? { ...payload, allowArchive: true }
-    : { ...payload, subsetArchive: true, allowArchive: options.allowBrowserArchive === true };
+    : { ...payload, subsetArchive: true, preferCompactArchive: preferCmip6CompactArchive(), allowArchive: options.allowBrowserArchive === true };
   try {
     response = await fetch("/api/cmip6-precipitation", {
       method: "POST",
@@ -249,6 +251,7 @@ async function postCmip6<T>(
   if (!response.ok || !data || typeof data.error === "string") {
     throw new Error(data?.error ?? `The CMIP6 retrieval route returned HTTP ${response.status}.`);
   }
+  if (data.ncssUnavailable === true) recordCmip6SubsetServiceFailure();
   if (data.status === "archive") {
     if (typeof data.sourceFileUrl !== "string" || data.year !== payload.year) {
       throw new Error("The Atlas did not receive a matching NASA archive file.");
