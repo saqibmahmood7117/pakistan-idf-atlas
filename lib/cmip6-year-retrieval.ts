@@ -1,4 +1,4 @@
-import { validIsoDate } from "./online-precipitation.ts";
+import { completeCmip6CalendarYear } from "./cmip6-annual.ts";
 
 const CONCURRENT_YEARS = 5;
 const ANNUAL_CACHE = "pakistan-idf-nasa-annual-v1";
@@ -61,11 +61,6 @@ async function cacheRequest(key: string) {
   return new Request(new URL(`/cmip6-cache/${hash}`, location.origin));
 }
 
-function isFullYear(data: AnnualSeries | null, year: unknown) {
-  return data?.year === year && Array.isArray(data?.records) && data.records.length >= 360 &&
-    data.records.every(record => validIsoDate(record?.date) && record.date.startsWith(`${year}-`));
-}
-
 export async function readCmip6Year<T extends AnnualSeries>(key: string, year: unknown) {
   const local = tabCache.get(key);
   if (local && local.year === year) return local as T;
@@ -76,7 +71,7 @@ export async function readCmip6Year<T extends AnnualSeries>(key: string, year: u
     if (!response) return;
     const savedAt = Number(response.headers.get("x-atlas-cached-at"));
     const data: T | null = Date.now() - savedAt < CACHE_AGE_MS ? await response.json() : null;
-    if (data && isFullYear(data, year)) {
+    if (data && completeCmip6CalendarYear(data, year)) {
       remember(key, data);
       return data;
     }
@@ -87,7 +82,7 @@ export async function readCmip6Year<T extends AnnualSeries>(key: string, year: u
 }
 
 export async function saveCmip6Year(key: string, data: AnnualSeries) {
-  if (!isFullYear(data, data.year)) return;
+  if (!completeCmip6CalendarYear(data, data.year)) return;
   remember(key, data);
   try {
     const cache = await caches.open(ANNUAL_CACHE);
@@ -102,4 +97,65 @@ export async function saveCmip6Year(key: string, data: AnnualSeries) {
   } catch {
     // A full browser cache does not affect the retrieved daily series.
   }
+}
+
+export type Cmip6RecoveryCounts = { browser: number; server: number; unavailable: number; incomplete: number };
+
+export function describeCmip6Recovery(counts: Cmip6RecoveryCounts) {
+  const parts: string[] = [];
+  if (counts.server) parts.push(`${counts.server} restored from the server`);
+  if (counts.browser) parts.push(`${counts.browser} reused from this browser`);
+  if (counts.unavailable) parts.push(`server storage unavailable for ${counts.unavailable}`);
+  if (counts.incomplete) parts.push(`${counts.incomplete} incomplete source years excluded from checkpoints`);
+  return parts.length ? ` · ${parts.join(" · ")}` : "";
+}
+
+type YearFile = { year: number; fileName: string };
+type RestorableYear = AnnualSeries & { serverCheckpoint?: string };
+
+export async function resumeCmip6Series<T extends RestorableYear>(
+  files: YearFile[],
+  callbacks: {
+    cacheKey: (file: YearFile) => string;
+    restore: (missing: YearFile[]) => Promise<T[]>;
+    retrieve: (file: YearFile) => Promise<T>;
+    progress: (completed: number, counts: Cmip6RecoveryCounts) => void;
+  },
+  signal: AbortSignal,
+) {
+  const results = new Map<number, T>();
+  const counts: Cmip6RecoveryCounts = { browser: 0, server: 0, unavailable: 0, incomplete: 0 };
+  function report() {
+    signal.throwIfAborted();
+    callbacks.progress(results.size, { ...counts });
+  }
+  signal.throwIfAborted();
+  await Promise.all(files.map(async file => {
+    const local = await readCmip6Year<T>(callbacks.cacheKey(file), file.year);
+    if (local) { results.set(file.year, local); counts.browser++; }
+  }));
+  report();
+  const missing = files.filter(file => !results.has(file.year));
+  if (missing.length) {
+    // A missing cache service (or an older server) must not prevent live retrieval.
+    const restored = await callbacks.restore(missing).catch(() => []);
+    signal.throwIfAborted();
+    const candidates = new Map(missing.map(file => [file.year, file]));
+    await Promise.all(restored.map(async value => {
+      const file = candidates.get(value?.year);
+      if (!file || results.has(file.year) || !completeCmip6CalendarYear(value, file.year)) return;
+      results.set(file.year, value);
+      counts.server++;
+      await saveCmip6Year(callbacks.cacheKey(file), value);
+    }));
+    report();
+    await retrieveCmip6Years(missing.filter(file => !results.has(file.year)), async file => {
+      const value = await callbacks.retrieve(file);
+      results.set(file.year, value);
+      if (value.serverCheckpoint === "restored") counts.server++;
+      if (value.serverCheckpoint === "unavailable") counts.unavailable++;
+      if (value.serverCheckpoint === "incomplete") counts.incomplete++;
+    }, report, signal);
+  }
+  return files.map(file => results.get(file.year)!);
 }

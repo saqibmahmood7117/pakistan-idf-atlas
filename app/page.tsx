@@ -112,8 +112,10 @@ import {
 } from "../lib/cmip6-online";
 import { findCmip6ArchiveCatalogue, type Cmip6CatalogueSelection } from "../lib/cmip6-archive-catalogue";
 import {
-  preferCmip6CompactArchive, readCmip6Year, recordCmip6SubsetServiceFailure, retrieveCmip6Years, saveCmip6Year,
+  preferCmip6CompactArchive, readCmip6Year, recordCmip6SubsetServiceFailure, resumeCmip6Series, saveCmip6Year,
+  describeCmip6Recovery, type Cmip6RecoveryCounts,
 } from "../lib/cmip6-year-retrieval";
+import type { Cmip6AnnualResponse } from "../lib/cmip6-annual";
 import type { Cmip6GridLocation } from "../lib/cmip6-netcdf";
 import {
   monthlyMultiplicativeQdm,
@@ -161,21 +163,6 @@ type WatershedGeometryResponse = {
   result?: WatershedGeometryResult;
   error?: string;
 };
-type Cmip6AnnualResponse = {
-  year: number;
-  records: DailyRecord[];
-  extractedGridCells: number;
-  returnedLatitude?: number;
-  returnedLongitude?: number;
-  nearestCellFallback?: boolean;
-  gridSelection?: Cmip6GridSelection;
-  sourceTimeUnits?: string;
-  sourceCalendar?: string;
-  calendarConversion?: string;
-  retrievalService?: string;
-  providerSubsetUrl?: string;
-  spatialCells?: SpatialRainSnapshot["cells"];
-};
 type StoredCmipModel = ModelReturnLevels & {
   selectionKey: string;
   correctionReference: string;
@@ -214,24 +201,25 @@ const cmipEnsembleSelectionKey = ({
 type Cmip6RequestProgress = {
   signal?: AbortSignal;
   allowBrowserArchive?: boolean;
+  skipLocalLookup?: boolean;
   onArchiveProgress?: (message: string) => void;
 };
 
 async function postCmip6<T>(
-  payload: { action: "catalogue" | "year" } & Record<string, unknown>,
+  payload: { action: "catalogue" | "year" | "restore" } & Record<string, unknown>,
   options: Cmip6RequestProgress = {},
 ): Promise<T> {
   options.signal?.throwIfAborted();
   const cacheKey = payload.action === "year" && !payload.spatialDate ? JSON.stringify(payload) : "";
-  if (cacheKey) {
+  if (cacheKey && !options.skipLocalLookup) {
     const cached = await readCmip6Year<Cmip6AnnualResponse>(cacheKey, payload.year);
     options.signal?.throwIfAborted();
     if (cached) return cached as T;
   }
 
   let response: Response;
-  const timeout = AbortSignal.timeout(payload.action === "year" ? 110_000 : 65_000);
-  const request = payload.action === "catalogue" ? { ...payload, allowArchive: true }
+  const timeout = AbortSignal.timeout(payload.action === "restore" ? 12_000 : payload.action === "year" ? 110_000 : 65_000);
+  const request = payload.action === "restore" ? payload : payload.action === "catalogue" ? { ...payload, allowArchive: true }
     : { ...payload, subsetArchive: true, preferCompactArchive: preferCmip6CompactArchive(), allowArchive: options.allowBrowserArchive === true };
   try {
     response = await fetch("/api/cmip6-precipitation", {
@@ -245,7 +233,7 @@ async function postCmip6<T>(
     if (payload.action === "catalogue") {
       throw new Error("The live NASA catalogue could not be reached for this selection. Retry to check for matching precipitation files.");
     }
-    throw new Error(`The Atlas did not receive the ${payload.year} subset. Retry the same selection to reuse completed annual subsets in this browser.`);
+    throw new Error(`The Atlas did not receive the ${payload.year} subset. Retry the same selection to reuse completed annual subsets.`);
   }
   let data = await response.json().catch(() => null);
   if (!response.ok || !data || typeof data.error === "string") {
@@ -294,17 +282,23 @@ function retrieveCmip6AnnualSeries(
   catalogue: Cmip6Catalogue,
   location: Cmip6GridLocation,
   options: Cmip6RequestProgress & { signal: AbortSignal },
-  onCompleted: (years: number) => void,
+  onCompleted: (years: number, counts: Cmip6RecoveryCounts) => void,
 ) {
-  return retrieveCmip6Years(catalogue.files, file => postCmip6<Cmip6AnnualResponse>({
-    action: "year",
-    model: catalogue.model,
-    scenario: catalogue.scenario,
-    member: catalogue.selectedMember,
-    year: file.year,
-    fileName: file.fileName,
-    ...location,
-  }, options), onCompleted, options.signal);
+  const selection = { model: catalogue.model, scenario: catalogue.scenario, member: catalogue.selectedMember };
+  const payload = (file: Cmip6Catalogue["files"][number]) => ({
+    action: "year" as const, ...selection, year: file.year, fileName: file.fileName, ...location,
+  });
+  return resumeCmip6Series<Cmip6AnnualResponse>(catalogue.files, {
+    cacheKey: file => JSON.stringify(payload(file)),
+    restore: async files => {
+      const restored = await postCmip6<{ years: Cmip6AnnualResponse[] }>({
+        action: "restore", ...selection, ...location, files,
+      }, options);
+      return Array.isArray(restored.years) ? restored.years : [];
+    },
+    retrieve: file => postCmip6<Cmip6AnnualResponse>(payload(file), { ...options, skipLocalLookup: true }),
+    progress: onCompleted,
+  }, options.signal);
 }
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -4525,13 +4519,15 @@ export default function App() {
       const calendarConversions = new Set<string>();
       const retrievalServices = new Set<string>();
       let completedYears = 0;
-      const describeProgress = () => `${completedYears} of ${catalogue.files.length} NASA years ready`;
+      let recovery = "";
+      const describeProgress = () => `${completedYears} of ${catalogue.files.length} NASA years ready${recovery}`;
       const annual = await retrieveCmip6AnnualSeries(catalogue, spatialRequest, {
         signal: controller.signal,
         allowBrowserArchive: cmipBrowserArchive,
         onArchiveProgress: message => setCmipDataMessage(`${describeProgress()}. ${message}`),
-      }, completed => {
+      }, (completed, counts) => {
         completedYears = completed;
+        recovery = describeCmip6Recovery(counts);
         setCmipProgress(Math.round(5 + (completed / catalogue.files.length) * 90));
         setCmipDataMessage(`${describeProgress()} for ${catalogue.model}, ${catalogue.selectedMember}.`);
       });
@@ -4629,7 +4625,7 @@ export default function App() {
       setShowCmipPrecipitationPlot(true);
       setCmipProgress(100);
       setCmipDataMessage(
-        `Retrieved ${records.length.toLocaleString()} actual daily pr values via ${metadata.retrievalService} for ${selectedCmipModel}, ${catalogue.selectedMember}, ${CMIP6_SCENARIOS[cmipScenario].label}, ${cmipPeriod}. The atlas converted kg m⁻² s⁻¹ to mm/day, applied the reported ${metadata.sourceCalendar} calendar rule without adding synthetic rainfall, ran QC and annual-maxima extraction, fitted the selected distributions, generated the 24-hour IDF and opened the precipitation plot.`,
+        `Retrieved ${records.length.toLocaleString()} actual daily pr values via ${metadata.retrievalService} for ${selectedCmipModel}, ${catalogue.selectedMember}, ${CMIP6_SCENARIOS[cmipScenario].label}, ${cmipPeriod}. The atlas converted kg m⁻² s⁻¹ to mm/day, applied the reported ${metadata.sourceCalendar} calendar rule without adding synthetic rainfall, ran QC and annual-maxima extraction, fitted the selected distributions, generated the 24-hour IDF and opened the precipitation plot.${recovery ? ` ${completedYears} years ready${recovery}.` : ""}`,
       );
       setTimeout(
         () =>
@@ -4693,10 +4689,11 @@ export default function App() {
       if (activeFutureMember && catalogue.selectedMember !== activeFutureMember)
         throw new Error("Historical and future GCM realizations differ; retrieve matching model members before correction.");
       let completedYears = 0;
+      let recovery = "";
       let referenceProgress = shouldUseEra5 ? 0 : 100;
       function reportProgress(detail?: string) {
         if (controller.signal.aborted) return;
-        const years = `${completedYears} of ${catalogue.files.length} historical GCM years ready`;
+        const years = `${completedYears} of ${catalogue.files.length} historical GCM years ready${recovery}`;
         const reference = shouldUseEra5 ? ` · ERA5 reference ${referenceProgress}%` : "";
         setCmipProgress(Math.round(1 + 78 * completedYears / catalogue.files.length + 20 * referenceProgress / 100));
         setCmipHistoricalMessage(`${years}${reference}.${detail ? ` ${detail}` : ""}`);
@@ -4769,8 +4766,9 @@ export default function App() {
           signal: controller.signal,
           allowBrowserArchive: cmipBrowserArchive,
           onArchiveProgress: reportProgress,
-        }, completed => {
+        }, (completed, counts) => {
           completedYears = completed;
+          recovery = describeCmip6Recovery(counts);
           reportProgress();
         }),
         retrieveReference(),
@@ -4817,7 +4815,7 @@ export default function App() {
       setCmipMember(catalogue.selectedMember);
       setCmipHistoricalLoadedKey(cmipHistoricalKeyForMember(catalogue.selectedMember));
       setCmipProgress(100);
-      setCmipHistoricalMessage(`Historical comparison ready for ${spatialMode === "district" ? `${district} district spatial series` : "the project grid cell"}: ${matched.years.length} common eligible years; ${referenceCount} reference annual maxima. ${audit.correctionOrder} Correction is applied when a matching future series is available. ${shouldUseEra5 ? "This is reanalysis-corrected, not gauge-corrected." : ""}`);
+      setCmipHistoricalMessage(`Historical comparison ready for ${spatialMode === "district" ? `${district} district spatial series` : "the project grid cell"}: ${matched.years.length} common eligible years; ${referenceCount} reference annual maxima. ${audit.correctionOrder} Correction is applied when a matching future series is available.${recovery ? ` ${completedYears} historical GCM years ready${recovery}.` : ""} ${shouldUseEra5 ? "This is reanalysis-corrected, not gauge-corrected." : ""}`);
     } catch (error) {
       const cancelled = controller.signal.aborted;
       controller.abort();
@@ -7614,7 +7612,7 @@ export default function App() {
                 <span>Official projection data access</span>
                 <strong>{SOURCE_META.cmip6.accessLabel}</strong>
                 <small>{SOURCE_META.cmip6.accessMode}</small>
-                <small>The Atlas server extracts compact point or district subsets from NASA's original files during a subset service outage. Completed years are saved in this browser.</small>
+                <small>To resume, select the same model, scenario, realization and location. LangGraph checks for saved years and requests only the missing rainfall from NASA. Progress shows how many years came from this browser or the server.</small>
                 <label className="cmip-browser-archive">
                   <input type="checkbox" checked={cmipBrowserArchive} disabled={cmipBusy}
                     onChange={event => setCmipArchiveOptInFor(event.target.checked ? cmipArchiveSelection : null)} />
@@ -7912,16 +7910,14 @@ export default function App() {
             <details className="status-explainer">
               <summary>What happens after direct GCM retrieval?</summary>
               <p>
-                The atlas reads the model, SSP and realization from the
-                official NASA catalogue, requests annual spatial subsets,
-                converts daily <code>pr</code> from kg m⁻² s⁻¹ to mm/day,
-                checks dates and values, retains sufficiently complete years,
-                and waits for the matching historical model and reference. It
-                then applies monthly multiplicative QDM to the future daily
-                record, extracts corrected annual maxima and fits the selected
-                probability distributions. The fitted 24-hour IDF uses the
-                corrected series. Durations below 24 hours remain unavailable
-                because the daily product contains no native sub-daily model values. Independent sub-daily correction uses a separate native-data workflow.
+                LangGraph.js is the workflow framework from the LangChain project. The Atlas uses it to check for a saved NASA year,
+                retrieve the matching file when needed and save the verified result. Each year is saved independently so a long run can resume after an interruption.
+                The rainfall values come from the selected climate model. <a href="https://docs.langchain.com/oss/javascript/langgraph/overview" target="_blank" rel="noreferrer">LangGraph documentation</a>
+              </p>
+              <p>
+                The Atlas converts daily <code>pr</code> from kg m⁻² s⁻¹ to mm/day and checks dates and values. Once the matching historical model and reference are available,
+                monthly multiplicative quantile delta mapping (QDM) corrects the future daily record. The Atlas extracts annual maxima from eligible years and fits the selected frequency distribution to estimate 24-hour rainfall.
+                Selecting daily duration scaling derives shorter durations from those daily values. Independent sub-daily correction requires native sub-daily data.
               </p>
             </details>
           </article>

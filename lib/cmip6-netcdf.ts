@@ -1,3 +1,4 @@
+import { aligned360DayIndex } from "./cmip6-annual.ts";
 import { NetCDFReader, type Variable } from "netcdfjs";
 import {
   pointInOnlineGeometry,
@@ -180,10 +181,7 @@ function align360DayToYear(value: number, units: string) {
   const start = Date.parse(`${String(year).padStart(4, "0")}-01-01T00:00:00Z`);
   const next = Date.parse(`${String(year + 1).padStart(4, "0")}-01-01T00:00:00Z`);
   const targetDays = (next - start) / 86_400_000;
-  const position = (dayOfYear + 1) * targetDays / 360;
-  const lower = Math.floor(position);
-  const targetDay = position - lower === .5 && lower % 2 === 0 ? lower : Math.round(position);
-  return new Date(start + (targetDay - 1) * 86_400_000).toISOString().slice(0, 10);
+  return new Date(start + aligned360DayIndex(dayOfYear, targetDays) * 86_400_000).toISOString().slice(0, 10);
 }
 
 export function cmip6NetcdfTimeDates(

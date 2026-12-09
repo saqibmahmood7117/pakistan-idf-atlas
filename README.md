@@ -12,8 +12,9 @@ models, and integrate model-specific bias-corrected CMIP6 projection results.
 - Retrieves live ERA5 precipitation through Open-Meteo and CHIRPS precipitation
   through ClimateSERV, with documented provider metadata and browser fallbacks.
 - Retrieves model-specific NASA NEX-GDDP-CMIP6 daily precipitation through the
-  NASA subset service. Annual requests run in parallel, and completed years are
-  saved in the browser for the same model, file and location. If the subset
+  NASA subset service. LangGraph.js restores verified annual subsets from shared
+  server checkpoints and the browser. Only missing years enter the parallel
+  retrieval queue. If the subset
   service fails, the Atlas server reads that year's matching NASA Open Data
   NetCDF file as a stream and returns the point or district series. Repeated
   service failures temporarily put this compact archive path first across
@@ -190,11 +191,32 @@ of their footprints inside that polygon. Both periods use the same rule.
 If NASA's subset service is unavailable, the Atlas server streams the matching
 annual file and sends the browser daily values for the selected point or district.
 Each model, member and year has its own source file. A first retrieval can take
-longer while the server reads it. A retry reuses completed years saved in the
-same browser. The optional full-file checkbox permits the browser to read the
+longer while the server reads it. Running the same selection again resumes
+from its verified annual subsets. The optional full-file checkbox permits the browser to read the
 original files for one retrieval if both compact routes fail. An original file
 can exceed 200 MB per year. The retrieval record and workbook identify the service
 and spatial method. [NASA public archive](https://registry.opendata.aws/nex-gddp-cmip6/)
+
+LangGraph.js is the workflow framework from the LangChain project. The Atlas uses
+an explicit sequence of retrieval steps with no language model or API key.
+For historical and future GCM retrieval, the workflow restores saved
+years, retrieves a missing annual file, and saves that complete result as one
+atomic checkpoint. A checkpoint includes the original rainfall values, calendar
+and extraction metadata. Its key includes the model/grid, scenario, realization,
+source filename and revision, extraction mode, and a hash of the exact point or
+district polygon. Overlapping periods can reuse the same years. Each file is
+saved independently, so two runs cannot overwrite each other's progress lists.
+
+The private Atlas website stores these public NASA subsets in its R2 bucket.
+The Vercel deployment uses its regional Runtime Cache with a 30-day lifetime.
+Vercel may evict entries earlier. A storage outage still allows live analysis
+and browser caching. Only complete source-calendar years retrieved by the
+server qualify for shared checkpoints. Uploaded gauge records, bias-corrected
+series and optional browser-processed full files stay outside that shared store.
+To resume after closing the page, select the same inputs and run retrieval again.
+The progress line distinguishes years restored by the server and by the browser.
+[LangGraph.js](https://docs.langchain.com/oss/javascript/langgraph/overview)
+· [Vercel Runtime Cache](https://vercel.com/docs/caching/runtime-cache)
 
 The Atlas resolves known annual filenames locally using NASA's published v2.0
 precipitation inventory, including the 1985–2014 baseline for all 35 model/grid

@@ -1,10 +1,12 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
+import { cmip6StoreContext } from "../lib/cmip6-checkpoint-store";
 import handler from "vinext/server/app-router-entry";
 
 interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
+  BUCKET?: R2Bucket;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -40,6 +42,13 @@ const worker = {
       }, allowedWidths);
     }
 
+    const bucket = env.BUCKET;
+    if (bucket && url.pathname.replace(/\/$/, "") === "/api/cmip6-precipitation") {
+      return cmip6StoreContext.run({
+        get: async key => (await bucket.get(key))?.json(),
+        put: async (key, value) => { await bucket.put(key, JSON.stringify(value)); },
+      }, () => handler.fetch(request, env, ctx));
+    }
     return handler.fetch(request, env, ctx);
   },
 };

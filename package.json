@@ -16,6 +16,8 @@
     "db:generate": "bash scripts/sites-env.sh -- drizzle-kit generate"
   },
   "dependencies": {
+    "@langchain/langgraph": "1.7.7",
+    "@vercel/functions": "3.12.2",
     "docx": "^9.15.3",
     "drizzle-orm": "0.45.2",
     "h5wasm": "0.10.3",

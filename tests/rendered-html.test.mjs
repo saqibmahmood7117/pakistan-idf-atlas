@@ -487,10 +487,12 @@ test("CMIP6 district retrieval uses supported NetCDF grid subsets and resumable 
   );
   assert.match(route, /url\.searchParams\.set\("accept", "netCDF"\)/);
   assert.match(route, /parseCmip6NcssNetcdf/);
-  assert.match(route, /body\.mode === "point"/);
+  assert.match(route, /const pointCsv = mode === "point" && !compactSubset/);
+  assert.match(route, /if \(body\.action === "restore"\)/);
   assert.match(source, /readCmip6Year<Cmip6AnnualResponse>\(cacheKey, payload\.year\)/);
   assert.match(source, /saveCmip6Year\(cacheKey, data/);
-  assert.match(source, /reuse completed annual subsets in this browser/);
+  assert.match(source, /resumeCmip6Series<Cmip6AnnualResponse>\(catalogue\.files/);
+  assert.match(source, /action: "restore", \.\.\.selection, \.\.\.location, files/);
 });
 
 test("GCM plot can isolate one maximum daily precipitation value per year", () => {
