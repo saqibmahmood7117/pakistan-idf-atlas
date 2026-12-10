@@ -46,6 +46,13 @@ export function boundaryFeatureName(properties: Record<string, unknown>) {
   );
 }
 
+export function findDistrictBoundary<Feature extends { properties: Record<string, unknown> }>(
+  features: readonly Feature[] | undefined, district: string,
+) {
+  const name = normalizeBoundaryName(district);
+  return features?.find(feature => normalizeBoundaryName(boundaryFeatureName(feature.properties)) === name) ?? null;
+}
+
 /** Source-aware provenance for mixed-source district selection and exports. */
 export function boundaryFeatureIdentity(properties: Record<string, unknown>) {
   return {

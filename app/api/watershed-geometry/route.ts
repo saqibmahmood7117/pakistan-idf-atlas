@@ -1,12 +1,10 @@
 import {
   coordinateAtFlowFraction,
-  extractBasinPolygon,
   extractLineStrings,
   flowPathLengthMetres,
   longestConnectedFlowPath,
   normalizeFeatureCollection,
   type Position,
-  type WatershedBoundaryResult,
   type WatershedGeometryResult,
 } from "../../../lib/watershed-geometry";
 
@@ -15,7 +13,7 @@ const ELEVATION_API = "https://api.open-meteo.com/v1/elevation";
 
 type RequestBody =
   | {
-      action: "mghydro" | "boundary";
+      action: "mghydro";
       latitude: number;
       longitude: number;
       precision?: "low" | "high";
@@ -26,7 +24,7 @@ type RequestBody =
     };
 
 function json(
-  body: { status: "complete"; result: WatershedGeometryResult | WatershedBoundaryResult } | { status: "error"; error: string },
+  body: { status: "complete"; result: WatershedGeometryResult } | { status: "error"; error: string },
   status = 200,
 ) {
   return Response.json(body, {
@@ -119,7 +117,7 @@ async function profileCoordinates(sourceCoordinates: Position[]) {
   };
 }
 
-async function mghydroWatershed(
+async function mghydroResult(
   latitude: number,
   longitude: number,
   precision: "low" | "high",
@@ -148,11 +146,6 @@ async function mghydroWatershed(
     watershed = normalizeFeatureCollection(watershedPayload);
   if (!watershed?.features.length)
     throw new Error("MGHydro returned no watershed polygon for this outlet.");
-  return { query, watershed };
-}
-
-async function mghydroResult(latitude: number, longitude: number, precision: "low" | "high") {
-  const { query, watershed } = await mghydroWatershed(latitude, longitude, precision);
 
   // MGHydro asks API clients to avoid asynchronous requests and pause between calls.
   await new Promise((resolve) => setTimeout(resolve, 5_000));
@@ -189,16 +182,6 @@ async function mghydroResult(latitude: number, longitude: number, precision: "lo
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as RequestBody;
-    if (body.action === "boundary") {
-      const latitude = body.latitude;
-      const longitude = body.longitude;
-      const { watershed } = await mghydroWatershed(latitude, longitude, body.precision === "low" ? "low" : "high");
-      const geometry = extractBasinPolygon(watershed);
-      if (!geometry) throw new Error("MGHydro returned no basin polygon for the selected outlet.");
-      return json({ status: "complete", result: {
-        geometry, outletLatitude: latitude, outletLongitude: longitude, retrievedAt: new Date().toISOString(),
-      } });
-    }
     if (body.action === "mghydro")
       return json(
         await mghydroResult(

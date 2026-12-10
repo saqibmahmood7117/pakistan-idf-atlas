@@ -33,16 +33,16 @@ type SpatialRequest = {
   geometry: OnlineGeometry;
   timestamp: string;
   fetchJson: (url: string) => Promise<unknown>;
-  area?: 'district' | 'basin';
+  sampling?: 'series' | 'map';
 };
 
 export async function retrieveOpenMeteoSpatial({
-  source, resolution, geometry, timestamp, fetchJson, area = 'district',
+  source, resolution, geometry, timestamp, fetchJson, sampling = 'series',
 }: SpatialRequest): Promise<SpatialRainSnapshot> {
   const config = LIVE_SOURCE_CONFIG[source];
   // Each map request covers one day, even when displaying an hour from that day.
-  const limit = area === 'basin' ? ERA5_MULTI_LOCATION_BATCH_SIZE.daily : ERA5_DISTRICT_CELL_LIMIT[resolution];
-  const grid = reanalysisDistrictGrid(source, geometry, limit, area === 'basin' ? 32 : Infinity);
+  const limit = sampling === 'map' ? ERA5_MULTI_LOCATION_BATCH_SIZE.daily : ERA5_DISTRICT_CELL_LIMIT[resolution];
+  const grid = reanalysisDistrictGrid(source, geometry, limit, sampling === 'map' ? 32 : Infinity);
   const variable = resolution === 'daily' ? 'precipitation_sum' : 'precipitation';
   const url = new URL('https://archive-api.open-meteo.com/v1/archive');
   url.searchParams.set('latitude', grid.points.map(point => point.latitude.toFixed(4)).join(','));
@@ -96,9 +96,9 @@ export async function retrieveOpenMeteoSpatial({
     throw new Error('No valid spatial values were returned for this interval; missing data were not replaced with zero.');
   const locationNote = source === 'ifs'
     ? 'IFS markers show the source locations. The provider supplies precipitation values and coordinates for these samples.'
-    : `The map clips ${config.latitudeResolution}° cell footprints to the ${area} boundary.`;
+    : `The map clips ${config.latitudeResolution}° cell footprints to the district boundary.`;
   return {
     timestamp, cells, source: config.dataset, retrievedAt: new Date().toISOString(), sourceUrl: url.toString(),
-    note: `Raw source values at ${cells.length} distinct locations from ${grid.points.length} representative ${area} samples. Returned grid centres can lie outside small polygons. ${locationNote} Unshaded areas have no sampled footprint on this map. Provider revisions can change previously retrieved values.`,
+    note: `Raw source values at ${cells.length} distinct locations from ${grid.points.length} representative district samples. Returned grid centres can lie outside small polygons. ${locationNote} Unshaded areas have no sampled footprint on this map. Provider revisions can change previously retrieved values.`,
   };
 }
