@@ -411,6 +411,16 @@ Displayed maps and data can be downloaded as SVG and CSV, with source and
 boundary provenance. Other providers retain the district-series view when their
 individual grid values are not exposed. See [method and validation](docs/spatial-precipitation-map.md).
 
+### Rainfall on a watershed basin
+
+The **Basin rainfall map** sits below the district map. Reuse a watershed from
+the flow-path calculator, delineate a basin at a specified outlet, or upload a
+GeoJSON polygon or zipped polygon shapefile. Choose a UTC date and a source.
+ERA5 and IFS supply representative daily or hourly source samples.
+The NASA option shows the selected individual CMIP6 model's raw daily cells.
+The map clips known cell footprints to the basin and identifies locations
+without an available footprint. Values are rainfall depth in mm and inches.
+
 ### Average annual rainfall over the retrieved period
 
 The selected-district panel shows mean annual rainfall in mm/year and inches/year,

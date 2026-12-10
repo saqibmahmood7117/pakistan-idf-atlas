@@ -1,3 +1,5 @@
+import type { OnlineGeometry } from "./online-precipitation.ts";
+
 export type Position = [number, number];
 
 export type GeoJsonGeometry = {
@@ -37,6 +39,13 @@ export type WatershedGeometryResult = FlowPathProfile & {
   elevationSource: string;
   retrievedAt: string;
   limitations: string;
+};
+
+export type WatershedBoundaryResult = {
+  geometry: OnlineGeometry;
+  outletLatitude: number;
+  outletLongitude: number;
+  retrievedAt: string;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -86,6 +95,46 @@ export function normalizeFeatureCollection(
       };
   }
   return null;
+}
+
+function basinPolygonRings(value: unknown): number[][][] {
+  if (!Array.isArray(value) || !value.length) throw new Error("The basin polygon has no rings.");
+  return value.map(ring => {
+    if (!Array.isArray(ring) || ring.length < 3 || !ring.every(point =>
+      Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]) &&
+      Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90,
+    )) throw new Error("The basin polygon requires WGS84 longitude and latitude coordinates.");
+    const points: Position[] = ring.map(([longitude, latitude]) => [longitude, latitude]);
+    const [first] = points;
+    const last = points[points.length - 1];
+    if (last[0] !== first[0] || last[1] !== first[1]) points.push(first);
+    const area = points.slice(1).reduce((sum, point, index) => {
+      const previous = points[index];
+      return sum + (previous[0] - first[0]) * (point[1] - first[1]) - (point[0] - first[0]) * (previous[1] - first[1]);
+    }, 0);
+    if (area === 0) throw new Error("A basin polygon ring must enclose an area.");
+    return points;
+  });
+}
+
+/** Read polygon features from a basin upload or an outlet workflow with river lines. */
+export function extractBasinPolygon(value: unknown): OnlineGeometry | null {
+  const collection = normalizeFeatureCollection(value);
+  const geometries = collection ? collection.features.map(feature => feature.geometry) : [value];
+  const polygons = geometries.flatMap(geometry => {
+    if (!isRecord(geometry)) return [];
+    if (geometry.type === "Polygon") return [basinPolygonRings(geometry.coordinates)];
+    if (geometry.type === "MultiPolygon") {
+      if (!Array.isArray(geometry.coordinates) || !geometry.coordinates.length)
+        throw new Error("The basin multipolygon has no polygons.");
+      return geometry.coordinates.map(basinPolygonRings);
+    }
+    return [];
+  });
+  if (!polygons.length) return null;
+  return polygons.length === 1
+    ? { type: "Polygon", coordinates: polygons[0] }
+    : { type: "MultiPolygon", coordinates: polygons };
 }
 
 function lineCoordinates(geometry: GeoJsonGeometry | null): Position[][] {

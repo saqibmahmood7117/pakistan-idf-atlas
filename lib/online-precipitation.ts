@@ -273,21 +273,20 @@ export function pointInOnlineGeometry(longitude: number, latitude: number, geome
   return geometry.type === "Polygon" ? inPolygon(geometry.coordinates) : geometry.coordinates.some(inPolygon);
 }
 
-function geometryBounds(geometry: OnlineGeometry) {
-  const points: number[][] = [];
+export function geometryBounds(geometry: OnlineGeometry) {
+  let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
   const visit = (value: unknown): void => {
     if (!Array.isArray(value)) return;
-    if (typeof value[0] === "number" && typeof value[1] === "number") points.push(value as number[]);
-    else value.forEach(visit);
+    if (typeof value[0] === "number" && typeof value[1] === "number") {
+      west = Math.min(west, value[0]);
+      east = Math.max(east, value[0]);
+      south = Math.min(south, value[1]);
+      north = Math.max(north, value[1]);
+    } else value.forEach(visit);
   };
   visit(geometry.coordinates);
-  if (!points.length) throw new Error("The selected district has no usable polygon coordinates.");
-  return {
-    west: Math.min(...points.map((point) => point[0])),
-    east: Math.max(...points.map((point) => point[0])),
-    south: Math.min(...points.map((point) => point[1])),
-    north: Math.max(...points.map((point) => point[1])),
-  };
+  if (![west, east, south, north].every(Number.isFinite)) throw new Error("The selected polygon has no usable coordinates.");
+  return { west, east, south, north };
 }
 
 export type WeightedGridPoint = { latitude: number; longitude: number; weight: number };
@@ -297,6 +296,7 @@ export function regularDistrictGrid(
   latitudeResolution: number,
   longitudeResolution: number,
   maximumRepresentativeCells = 48,
+  maximumCandidateAxis = Infinity,
 ) {
   const halfLatitude = latitudeResolution / 2;
   const halfLongitude = longitudeResolution / 2;
@@ -313,11 +313,15 @@ export function regularDistrictGrid(
   const northIndex = Math.ceil(
     (bounds.north + halfLatitude) / latitudeResolution,
   );
+  // Large snapshot polygons can scan a subset of actual native cells. Other
+  // callers retain the full candidate grid used for district time series.
+  const latitudeStride = Math.max(1, Math.ceil((northIndex - southIndex + 1) / maximumCandidateAxis));
+  const longitudeStride = Math.max(1, Math.ceil((eastIndex - westIndex + 1) / maximumCandidateAxis));
   const candidates: WeightedGridPoint[] = [];
   const samplesPerSide = 5;
-  for (let latIndex = southIndex; latIndex <= northIndex; latIndex += 1) {
+  for (let latIndex = southIndex; latIndex <= northIndex; latIndex += latitudeStride) {
     const latitude = latIndex * latitudeResolution;
-    for (let lonIndex = westIndex; lonIndex <= eastIndex; lonIndex += 1) {
+    for (let lonIndex = westIndex; lonIndex <= eastIndex; lonIndex += longitudeStride) {
       const longitude = lonIndex * longitudeResolution;
       let inside = 0;
       for (let row = 0; row < samplesPerSide; row += 1) {
@@ -341,8 +345,9 @@ export function regularDistrictGrid(
     }
   }
   if (!candidates.length) {
-    const longitude = (bounds.west + bounds.east) / 2;
-    const latitude = (bounds.south + bounds.north) / 2;
+    const polygon = geometry.type === "Polygon" ? geometry.coordinates : geometry.coordinates[0];
+    const [longitude, latitude] = (latitudeStride > 1 || longitudeStride > 1) && polygon?.[0]?.length
+      ? polygon[0][0] : [(bounds.west + bounds.east) / 2, (bounds.south + bounds.north) / 2];
     candidates.push({
       latitude:
         Math.round(latitude / latitudeResolution) * latitudeResolution,
@@ -400,6 +405,7 @@ export function reanalysisDistrictGrid(
   source: "era5" | "era5land" | "ifs",
   geometry: OnlineGeometry,
   maximumRepresentativeCells = 48,
+  maximumCandidateAxis = Infinity,
 ) {
   const config = LIVE_SOURCE_CONFIG[source];
   return regularDistrictGrid(
@@ -407,6 +413,7 @@ export function reanalysisDistrictGrid(
     config.latitudeResolution,
     config.longitudeResolution,
     maximumRepresentativeCells,
+    maximumCandidateAxis,
   );
 }
 

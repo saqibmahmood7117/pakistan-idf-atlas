@@ -2,6 +2,7 @@
 import IdfChartDownload from "./components/idf-chart-download";
 import PrecipitationSourceComparison from "./components/precipitation-source-comparison";
 import WatershedOutletMap from "./components/watershed-outlet-map";
+import BasinRainfallMap, { type BasinRainfallSource } from "./components/basin-rainfall-map";
 import { annualRainfallSummary } from "../lib/annual-rainfall";
 import { parseDailyGridCsv } from "../lib/online-grid-precipitation";
 import SpatialPrecipitationMap from "./components/spatial-precipitation-map";
@@ -105,6 +106,7 @@ import {
 import {
   CMIP6_NCSS_SERVICE,
   cmip6DistrictMethod,
+  isCmip6Model,
   type Cmip6Catalogue,
   type Cmip6ExtractionMetadata,
   type Cmip6GridSelection,
@@ -275,6 +277,35 @@ function retrieveCmip6Catalogue(
   options.signal?.throwIfAborted();
   const indexed = findCmip6ArchiveCatalogue(selection);
   return indexed ?? postCmip6<Cmip6Catalogue>({ action: "catalogue", ...selection }, options);
+}
+
+async function retrieveCmip6RainfallSnapshot(
+  timestamp: string,
+  selection: Pick<Cmip6CatalogueSelection, "model" | "scenario" | "member">,
+  geometry: OnlineGeometry,
+  area: "district" | "basin",
+  signal?: AbortSignal,
+): Promise<SpatialRainSnapshot> {
+  const year = Number(timestamp.slice(0, 4));
+  const catalogue = await retrieveCmip6Catalogue({ ...selection, startYear: year, endYear: year }, { signal });
+  const file = catalogue.files.find(item => item.year === year);
+  if (!file) throw new Error("NASA has no matching precipitation file for this year.");
+  const value = await postCmip6<Cmip6AnnualResponse>({
+    action: "year", ...selection, ...file, member: catalogue.selectedMember, mode: "district", geometry, spatialDate: timestamp,
+  }, { signal });
+  if (!Array.isArray(value.spatialCells) || !value.spatialCells.length)
+    throw new Error("NASA returned no native spatial values for this date. Calendar gaps remain empty.");
+  const spatialNote = area === "district"
+    ? `${cmip6DistrictMethod(value.gridSelection)} District QDM applies to the district daily series.`
+    : value.nearestCellFallback
+      ? "NASA supplied a representative nearest-cell sample for this basin."
+      : "The Atlas displays the native cells returned for this basin. Unshaded areas have no returned footprint.";
+  return {
+    timestamp, cells: value.spatialCells, sourceUrl: value.providerSubsetUrl,
+    source: `${catalogue.model} · ${catalogue.scenario} · ${catalogue.selectedMember}`,
+    retrievedAt: new Date().toISOString(),
+    note: `Raw NASA source values. ${spatialNote} The map clips footprints to the ${area}. Calendar ${value.sourceCalendar}. Valid cells ${value.spatialCells.length}/${value.extractedGridCells}.`,
+  };
 }
 
 function retrieveCmip6AnnualSeries(
@@ -3613,15 +3644,24 @@ export default function App() {
     if(!spatialSeriesMatches || !matchedBoundaryFeature)throw Error("Retrieve a district series matching this boundary before mapping source values.");
     if(sourceTab === "online" && (onlineSource === "era5" || onlineSource === "ifs"))return retrieveOpenMeteoSpatial({source:onlineSource,resolution:onlineResolution,geometry:matchedBoundaryFeature.geometry,timestamp,fetchJson:url=>fetchOpenMeteoInBrowser(url)});
     if(sourceTab !== "cmip6" || !cmipMetadata)throw Error("Individual source-grid values are not available for this provider in the map. Its retrieved district mean remains available.");
-    const year = Number(timestamp.slice(0,4));
-    const selection = {model:cmipMetadata.model,scenario:cmipMetadata.scenario,member:cmipMetadata.member,mode:"district",geometry:matchedBoundaryFeature.geometry};
-    const catalogue = await postCmip6<Cmip6Catalogue>({action:"catalogue",...selection,startYear:year,endYear:year});
-    const file=catalogue.files.find(file=>file.year===year);if(!file)throw Error("NASA has no matching spatial source file for this year.");
-    const value = await postCmip6<Cmip6AnnualResponse>({
-      action:"year",...selection,member:catalogue.selectedMember,year,fileName:file.fileName,spatialDate:timestamp,
+    return retrieveCmip6RainfallSnapshot(timestamp, cmipMetadata, matchedBoundaryFeature.geometry, "district");
+  }
+  const basinGcm = sourceTab === "cmip6" && cmipSelectionMode === "individual" && isCmip6Model(cmipModel)
+    ? { model: cmipModel, scenario: cmipScenario, member: cmipMember }
+    : undefined;
+  const [basinStartYear, basinEndYear] = cmipPeriod.split("-");
+  function retrieveBasinSourceGrid(
+    source: BasinRainfallSource, geometry: OnlineGeometry, timestamp: string,
+    resolution: OnlineTemporalResolution, signal: AbortSignal,
+  ) {
+    if (source === "cmip6") {
+      if (!basinGcm) throw new Error("Choose an individual CMIP6 model and scenario for the basin map.");
+      return retrieveCmip6RainfallSnapshot(timestamp, basinGcm, geometry, "basin", signal);
+    }
+    return retrieveOpenMeteoSpatial({
+      source, resolution, geometry, timestamp, area: "basin",
+      fetchJson: url => fetchOpenMeteoInBrowser(url, false, signal),
     });
-    if(!Array.isArray(value.spatialCells)||!value.spatialCells.length)throw Error("NASA returned no native spatial values for this date. Calendar gaps were not filled.");
-    return {timestamp,cells:value.spatialCells,sourceUrl:value.providerSubsetUrl,source:`${cmipMetadata.model} · ${cmipMetadata.scenario} · ${cmipMetadata.member}`,retrievedAt:new Date().toISOString(),note:`Raw NASA source cells. ${cmip6DistrictMethod(value.gridSelection)} Footprints are clipped to the district for display. District QDM applies to the district daily series. Calendar ${value.sourceCalendar}. Valid cells ${value.spatialCells.length}/${value.extractedGridCells}.`};
   }
   const activeStationarity =
       sourceTab === "online"
@@ -8298,7 +8338,14 @@ export default function App() {
               source={sourceTab === "cmip6" && cmipMetadata ? `${cmipMetadata.dataset} · ${cmipMetadata.model} · ${cmipMetadata.scenario} · ${cmipMetadata.member}` : onlineMetadata?.dataset ?? "No matching district series"}
               basis={sourceTab === "cmip6" ? cmipQdmReady ? "Retrieved district daily series after monthly QDM correction; not a cell-wise corrected field." : cmipMetadata?.nearestCellFallback ? "Retrieved nearest-cell representative series; this small polygon was not resolved as a district raster." : "Retrieved raw district daily series; no bias correction applied." : "Retrieved provider district average; approximate spatial sampling where documented."}
               fetchGrid={spatialMapRecords.length && (sourceTab === "cmip6" || sourceTab === "online" && (onlineSource === "era5" || onlineSource === "ifs")) ? retrieveMappedSourceGrid : undefined}/>
-
+            <BasinRainfallMap watershed={watershedGeometryResult}
+              outletLatitude={watershedOutletLatitude} outletLongitude={watershedOutletLongitude}
+              setOutletLatitude={setWatershedOutletLatitude} setOutletLongitude={setWatershedOutletLongitude}
+              precision={watershedPrecision} retrieveGrid={retrieveBasinSourceGrid}
+              cmip={basinGcm ? {
+                label: `${basinGcm.model} · ${basinGcm.scenario} · ${basinGcm.member} · ${cmipPeriod}`,
+                startDate: `${basinStartYear}-01-01`, endDate: `${basinEndYear}-12-31`,
+              } : undefined}/>
           </article>
           <article className="panel boundary-audit">
             <h2>Boundary audit</h2>
@@ -9058,6 +9105,7 @@ export default function App() {
                           <button type="button" onClick={downloadWatershedGeometry}>
                             Download watershed and flow path
                           </button>
+                          {watershedGeometryResult.watershed && <a href="#basin-rainfall-map">Open basin rainfall map</a>}
                         </div>
                       </div>
                     )}

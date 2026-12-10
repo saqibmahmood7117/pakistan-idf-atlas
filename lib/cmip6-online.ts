@@ -1,5 +1,5 @@
 import { CMIP6_MODELS, CMIP6_SCENARIOS, type Cmip6Scenario } from "./idf-data.ts";
-import { pointInOnlineGeometry, type OnlineGeometry } from "./online-precipitation.ts";
+import { geometryBounds as cmip6GeometryBounds, pointInOnlineGeometry, type OnlineGeometry } from "./online-precipitation.ts";
 import type { DailyRecord } from "./observed-idf.ts";
 
 export const CMIP6_CATALOG_BASE =
@@ -152,32 +152,7 @@ function normalizedLongitude(value: number) {
   return value > 180 ? value - 360 : value;
 }
 
-export function cmip6GeometryBounds(geometry: OnlineGeometry) {
-  const longitudes: number[] = [];
-  const latitudes: number[] = [];
-  const visit = (value: unknown): void => {
-    if (
-      Array.isArray(value) &&
-      value.length >= 2 &&
-      typeof value[0] === "number" &&
-      typeof value[1] === "number"
-    ) {
-      longitudes.push(Number(value[0]));
-      latitudes.push(Number(value[1]));
-      return;
-    }
-    if (Array.isArray(value)) value.forEach(visit);
-  };
-  visit(geometry.coordinates);
-  if (!longitudes.length || !latitudes.length)
-    throw new Error("The selected district polygon has no usable coordinates.");
-  return {
-    west: Math.min(...longitudes),
-    east: Math.max(...longitudes),
-    south: Math.min(...latitudes),
-    north: Math.max(...latitudes),
-  };
-}
+export { cmip6GeometryBounds };
 
 type ParsedNcssRow = {
   date: string;

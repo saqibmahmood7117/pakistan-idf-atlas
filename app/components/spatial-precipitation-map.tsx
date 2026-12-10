@@ -2,7 +2,7 @@
 import {annualRainfallSummary} from "../../lib/annual-rainfall";
 import {useId,useMemo,useRef,useState} from 'react';
 import type {OnlineGeometry,PrecipitationPlotRecord} from '../../lib/online-precipitation';
-import {cmip6GeometryBounds} from '../../lib/cmip6-online';
+import {PrecipitationGridLayer,projectPrecipitationPolygon} from './precipitation-polygon-layer';
 import {precipitationColor,type SpatialRainSnapshot} from '../../lib/spatial-precipitation';
 import {mmHrToInchHr} from '../../lib/rainfall-units';
 const EMPTY_CELLS: SpatialRainSnapshot["cells"] = [];
@@ -16,15 +16,7 @@ export default function SpatialPrecipitationMap({district,geometry,records,sourc
  const seriesMax=useMemo(()=>series.reduce((maximum,value)=>Math.max(maximum,value.precipitationMm),0),[series]);
  const maximum=view==='annual'?annual.meanMm??0:view==='grid'?cells.reduce((maximum,cell)=>Math.max(maximum,cell.precipitationMm??0),0):seriesMax;
  const displayedValue=view==='annual'?annual.meanMm:row?.precipitationMm??0;
- const map=useMemo(()=>{
-  if(!geometry)return null;const box=cmip6GeometryBounds(geometry);let {west,east,south,north}=box;
-  for(const cell of cells){west=Math.min(west,cell.longitude-(cell.longitudeSize??0)/2);east=Math.max(east,cell.longitude+(cell.longitudeSize??0)/2);south=Math.min(south,cell.latitude-(cell.latitudeSize??0)/2);north=Math.max(north,cell.latitude+(cell.latitudeSize??0)/2);}
-  const cosine=Math.cos((north+south)/2*Math.PI/180),width=Math.max(.001,(east-west)*cosine),height=Math.max(.001,north-south),scale=Math.min(570/width,250/height);
-  const x=(lon:number)=>(660-width*scale)/2+(lon-west)*cosine*scale,y=(lat:number)=>75+(250-height*scale)/2+(north-lat)*scale;
-  const ring=(points:number[][])=>points.map((p,i)=>`${i?'L':'M'}${x(p[0]).toFixed(2)},${y(p[1]).toFixed(2)}`).join(' ')+' Z';
-  const polygons=geometry.type==='Polygon'?[geometry.coordinates]:geometry.coordinates;
-  return {x,y,path:polygons.map(p=>p.map(ring).join(' ')).join(' ')};
- },[geometry,cells]);
+ const map=useMemo(()=>geometry?projectPrecipitationPolygon(geometry,cells):null,[geometry,cells]);
  async function retrieve(){if(!fetchGrid||!row)return;setBusy(true);setMessage('Retrieving raw spatial values for the selected interval…');try{const snapshot=await fetchGrid(stamp);if(snapshot.timestamp!==stamp)throw Error('Spatial response timestamp does not match the request.');setResult(snapshot);setMessage(`Raw source values retrieved for ${snapshot.timestamp}.`);setHover(null);}catch(error){setMessage(error instanceof Error?error.message:'Spatial retrieval failed.');}finally{setBusy(false);}}
  function save(blob:Blob,name:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  function annualCsv(){const values=annual.years.map(value=>({district,source,basis,boundaryCode,boundaryVersion,boundarySource,periodStart:annual.start,periodEnd:annual.end,calendar:annual.calendar,periodTotalRetrievedMm:annual.totalMm,meanAnnualMm:annual.meanMm,meanAnnualInches:annual.meanMm===null?null:mmHrToInchHr(annual.meanMm),meanBasis:"Arithmetic mean of complete calendar-year totals; no missing-rainfall filling or annualization",...value,totalInches:value.totalMm===null?null:mmHrToInchHr(value.totalMm)}));const headers=Object.keys(values[0]??{}),quote=(value:unknown)=>'"'+String(value??'').replaceAll('"','""')+'"';save(new Blob([[headers.join(','),...values.map(value=>headers.map(key=>quote((value as Record<string,unknown>)[key])).join(','))].join('\n')],{type:'text/csv'}),`${district}-annual-rainfall-summary.csv`);}
@@ -52,8 +44,7 @@ export default function SpatialPrecipitationMap({district,geometry,records,sourc
     <desc>{source}. {view!=='grid'?basis:'Raw source samples; not cell-wise bias-corrected.'}. Boundary {boundaryCode}, {boundaryVersion}. {view==='annual'?'Average annual rainfall in mm/year across complete calendar years.':'Precipitation depth in mm per interval.'} {view==='grid'?active?.note??'':''}</desc><defs><clipPath id={clip}><path d={map.path} fillRule="evenodd" clipRule="evenodd"/></clipPath></defs>
     <rect width="660" height="390" fill="white"/><text x="20" y="25" fontSize="14" fontWeight="bold" fill="#173b5c">{district} · {view==='annual'?'Average annual rainfall':view==='mean'?'District series':'Raw source samples'}</text><text x="20" y="47" fontSize="12" fill="#526c76">{view==='annual'?`${annual.start.slice(0,4)}–${annual.end.slice(0,4)} · ${annual.completeYears.length} complete years · mm/year`:`${stamp} UTC · precipitation depth (mm)`}</text>
     <path d={map.path} fill={view!=='grid'?precipitationColor(displayedValue,maximum):'#f0f4f5'} stroke="#173b5c" strokeWidth="1.7" fillRule="evenodd"><title>{district}: {view==='annual'?annual.meanMm===null?'Annual mean not estimable':`${annual.meanMm.toFixed(2)} mm/year average annual rainfall`:`${row.precipitationMm.toFixed(3)} mm district-series depth on ${stamp}`}</title></path>
-    <g clipPath={`url(#${clip})`}>{cells.map((cell,i)=>cell.latitudeSize&&cell.longitudeSize?<rect key={i} x={map.x(cell.longitude-cell.longitudeSize/2)} y={map.y(cell.latitude+cell.latitudeSize/2)} width={Math.abs(map.x(cell.longitude+cell.longitudeSize/2)-map.x(cell.longitude-cell.longitudeSize/2))} height={Math.abs(map.y(cell.latitude-cell.latitudeSize/2)-map.y(cell.latitude+cell.latitudeSize/2))} fill={precipitationColor(cell.precipitationMm,maximum)} stroke="white" strokeWidth=".8" onPointerEnter={()=>setHover(i)}><title>{`${cell.latitude}, ${cell.longitude}: ${cell.precipitationMm??'No data'} mm`}</title></rect>:null)}</g>
-    {cells.map((cell,i)=><circle key={i} cx={map.x(cell.longitude)} cy={map.y(cell.latitude)} r={hover===i?7:5} fill={precipitationColor(cell.precipitationMm,maximum)} stroke="#173b5c" strokeWidth="1.5" tabIndex={0} role="button" aria-label={`Source sample ${cell.latitude}, ${cell.longitude}: ${cell.precipitationMm??'No data'} mm`} onFocus={()=>setHover(i)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setHover(i);}}} onClick={()=>setHover(i)} onPointerEnter={()=>setHover(i)}><title>{`${cell.latitude}, ${cell.longitude}: ${cell.precipitationMm??'No data'} mm`}</title></circle>)}
+    <PrecipitationGridLayer map={map} clip={clip} cells={cells} maximum={maximum} selected={hover} onSelect={setHover}/>
     {view==='grid'&&!active&&<text x="20" y="343" fill="#526c76" fontSize="11">No grid values loaded for this interval. Use the retrieval button above.</text>}
     <path d={map.path} fill="none" stroke="#173b5c" strokeWidth="1.5"/>
     {Array.from({length:10},(_,i)=><rect key={i} x={20+i*40} y="358" width="40" height="12" fill={precipitationColor(maximum*i/9,maximum)}/>)}<text x="20" y="386" fontSize="10">0 {view==='annual'?'mm/year':'mm'}</text><text x="430" y="369" fontSize="11" fill="#173b5c">{maximum.toFixed(3)} {view==='annual'?'mm/year · period mean':view==='mean'?'mm · series scale':'mm · snapshot scale'}</text>

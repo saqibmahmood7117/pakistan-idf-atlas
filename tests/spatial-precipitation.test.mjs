@@ -8,7 +8,9 @@ test('spatial retrieval uses actual returned coordinates, the same sampling mesh
  const url=new URL(input);assert.equal(url.searchParams.get('models'),'era5');assert.equal(url.searchParams.get('start_date'),'2020-01-02');assert.equal(url.searchParams.get('end_date'),'2020-01-02');assert.equal(url.searchParams.get('daily'),'precipitation_sum');
  return url.searchParams.get('latitude').split(',').map((_,i)=>({latitude:34+i*.25,longitude:72,daily_units:{precipitation_sum:'mm'},daily:{time:['2020-01-02'],precipitation_sum:[i===0?null:10+i]}}));
  }});
- assert.ok(result.cells.length>1);assert.equal(result.cells[0].precipitationMm,null);assert.equal(result.cells[1].precipitationMm,11);assert.equal(result.cells[1].latitude,34.25);assert.equal(result.cells[1].latitudeSize,.25);assert.match(result.note,/not a complete raster/);
+ assert.ok(result.cells.length>1);assert.equal(result.cells[0].precipitationMm,null);assert.equal(result.cells[1].precipitationMm,11);assert.equal(result.cells[1].latitude,34.25);assert.equal(result.cells[1].latitudeSize,.25);
+ assert.match(result.note,/representative district samples/);
+ assert.match(result.note,/Unshaded areas have no sampled footprint/);
 });
 test('spatial missing data and wrong units are not replaced with invented rainfall',async()=>{
  const base={source:'ifs',resolution:'hourly',geometry,timestamp:'2020-01-02T03:00'};
