@@ -360,6 +360,8 @@ footer small { color: var(--muted); font-size: 9px; }
 .shap-plot-switch button[aria-pressed="true"] { color: #fff; background: var(--teal); border-color: var(--teal); }
 .cmip-browser-archive { display: flex; align-items: flex-start; gap: .45rem; margin-top: .5rem; color: var(--muted); font-size: .875rem; line-height: 1.4; }
 .cmip-browser-archive input { flex: none; margin: .2rem 0 0; accent-color: var(--teal); }
+.cmip-exponent-link { display: inline-block; margin-top: .4rem; color: var(--teal); font-size: .8rem; font-weight: 700; text-decoration: underline; text-underline-offset: .15em; }
+#cmip-custom-exponent { scroll-margin-top: 7rem; }
 .source-ranking-provider-file { display: grid; gap: 6px; padding: 12px; border: 1px solid #c5dbdb; border-radius: 10px; }
 .source-ranking-provider-file input { max-width: 100%; }
 .source-ranking-provider-file button { justify-self: start; }

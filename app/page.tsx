@@ -3046,7 +3046,6 @@ export default function App() {
     [method, setMethod] = useState<Method>("gev"),
     [axis, setAxis] = useState<"linear" | "log">("log"),
     [exponent, setExponent] = useState(0.33),
-    [cmipScalingEnabled, setCmipScalingEnabled] = useState(false),
     [cmipScalingInput, setCmipScalingInput] = useState(""),
     [timeOfConcentrationMode, setTimeOfConcentrationMode] =
       useState<"manual" | "kirpich">("manual"),
@@ -3195,8 +3194,7 @@ export default function App() {
   const dailyQc = useMemo(() => assess(filtered), [filtered]),
     hourlyQc = useMemo(() => assessHourly(hourlyFiltered), [hourlyFiltered]);
   const cmipScalingExponent = Number(cmipScalingInput);
-  const validCmipScalingExponent = cmipScalingExponent > 0 && cmipScalingExponent < 1;
-  const cmipDailyScaling = cmipScalingEnabled && validCmipScalingExponent;
+  const cmipDailyScaling = cmipScalingExponent > 0 && cmipScalingExponent < 1;
   const reportScalingExponent = sourceTab === "cmip6"
     ? cmipDailyScaling ? cmipScalingExponent : null
     : exponent;
@@ -7497,6 +7495,19 @@ export default function App() {
                   <option value="individual">Individual GCM model</option>
                 </select>
               </label>
+              <label htmlFor="cmip-custom-exponent">
+                <span id="cmip-exponent-label">Custom exponent (α)</span>
+                <input id="cmip-custom-exponent" type="number" inputMode="decimal"
+                  min="0" max="1" step="any" value={cmipScalingInput} placeholder="Optional"
+                  onChange={e => setCmipScalingInput(e.target.value)}
+                  aria-labelledby="cmip-exponent-label" aria-describedby="cmip-exponent-help"
+                  aria-invalid={cmipScalingInput !== "" && !cmipDailyScaling} />
+                <small id="cmip-exponent-help" className="field-note">
+                  {cmipDailyScaling
+                    ? "Derives shorter durations from the fitted 24-hour depths. Clear the field for 24-hour results."
+                    : "Enter a value greater than 0 and less than 1. Leave blank for 24-hour results."}
+                </small>
+              </label>
               {cmipSelectionMode === "individual" && (
                 <label>
                   Individual GCM
@@ -7923,7 +7934,8 @@ export default function App() {
               <p>
                 The Atlas converts daily <code>pr</code> from kg m⁻² s⁻¹ to mm/day and checks dates and values. Once the matching historical model and reference are available,
                 monthly multiplicative quantile delta mapping (QDM) corrects the future daily record. The Atlas extracts annual maxima from eligible years and fits the selected frequency distribution to estimate 24-hour rainfall.
-                Selecting daily duration scaling derives shorter durations from those daily values. Independent sub-daily correction requires native sub-daily data.
+                Enter a locally supported exponent α to derive shorter durations. For t minutes, depth is <code>Pₜ = P₂₄ × (t/1440)ᵅ</code> in mm and intensity is <code>iₜ = 60Pₜ/t</code> in mm/hour.
+                P₂₄ is the fitted 24-hour depth. The intervals carry forward daily fitting uncertainty. Check the derived values against local sub-daily rainfall before design use.
               </p>
             </details>
           </article>
@@ -8675,6 +8687,7 @@ export default function App() {
                   {activeFrequencyMethodLabel}{" "}
                   IDF curves
                 </h2>
+                {sourceTab === "cmip6" && <a className="cmip-exponent-link" href="#cmip-custom-exponent">Edit custom exponent</a>}
               </div>
               <div className="actions">
                 {modelTab === "nonstationary" ? (
@@ -8712,20 +8725,6 @@ export default function App() {
                 </button>
               </div>
             </div>
-            {sourceTab === "cmip6" && <section className="tc-calculator" aria-label="Daily duration scaling">
-              <h3>Daily duration scaling</h3>
-              <label><input type="checkbox" checked={cmipScalingEnabled} onChange={e => setCmipScalingEnabled(e.target.checked)} /> Derive sub-daily curves with a custom exponent</label>
-              {cmipScalingEnabled && <>
-                <label>Daily scaling exponent α
-                  <input type="number" min="0" max="1" step="any" value={cmipScalingInput}
-                    onChange={e => setCmipScalingInput(e.target.value)}
-                    aria-describedby="cmip-scaling-range" aria-invalid={cmipScalingInput !== "" && !validCmipScalingExponent} />
-                </label>
-                <p id="cmip-scaling-range">Enter a locally supported exponent greater than 0 and less than 1. {!validCmipScalingExponent && "The chart shows 24-hour estimates until you enter a valid exponent."}</p>
-                <p><strong>Pₜ = P₂₄ × (t/1440)ᵅ, iₜ = 60Pₜ/t.</strong> P₂₄ is the fitted 24-hour depth in mm, t is duration in minutes, and α controls how depth changes with duration.</p>
-                <p className="tc-caution">The Atlas derives shorter-duration estimates after any daily bias correction. The plotted intervals carry forward uncertainty from the daily fit only. Compare the shorter durations with local sub-daily observations before design use.</p>
-              </>}
-            </section>}
             <PowerIntensityCalculator key={sourceTab} rows={shown} globalFit={idfEquation} defaultEquationMode={sourceTab === "cmip6" ? "power" : "sherman"} />
             {shown.some((r) => r.durationMinutes <= 1440) ? (
               <>

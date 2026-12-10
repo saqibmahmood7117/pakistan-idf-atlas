@@ -226,9 +226,10 @@ member or years. Rebuild the inventory with `python3 scripts/build-cmip6-archive
 When only 24-hour results are available, the chart plots **intensity against
 return period** and the calculator provides a fixed-duration result lookup.
 It does not display an empty duration axis or attempt to fit a duration equation.
-CMIP6 shows 24-hour results by default. Under **Daily duration scaling**,
-enable **Derive sub-daily curves with a custom exponent** and enter an exponent
+CMIP6 shows 24-hour results by default. In **Daily CMIP6 projections**, enter a
+value in **Custom exponent (α)** next to **GCM selection mode**. Use an exponent
 greater than 0 and less than 1, supported by local short-duration evidence.
+Clear the field to return to 24-hour results.
 The Atlas uses `P_t=P_24*(t/1440)^alpha` and `i_t=60*P_t/t` to derive 5–1440-minute
 values from the fitted 24-hour depth, after daily bias correction where available.
 The same option applies to imported bias-corrected daily ensembles. The report
