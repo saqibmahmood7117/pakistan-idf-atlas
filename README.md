@@ -226,19 +226,14 @@ member or years. Rebuild the inventory with `python3 scripts/build-cmip6-archive
 When only 24-hour results are available, the chart plots **intensity against
 return period** and the calculator provides a fixed-duration result lookup.
 It does not display an empty duration axis or attempt to fit a duration equation.
-Daily CMIP6 results now use **Daily duration scaling** by default. The website
-first obtains fitted daily return levels (bias-corrected where available), then
-uses `P_t=P_24*(t/1440)^alpha` and `i_t=60*P_t/t`. The default named
-**Pakistan literature · IMD one-third** preset uses `alpha=1/3` exactly and
-1, 2, 3, 4, 6, 12 and 24 hours, following Haseeb et al. (2025),
-*Atmosphere* 16(11), 1271, Section 3.2 Eq. (1),
-https://doi.org/10.3390/atmos16111271. This is a published empirical choice
-used for Punjab cities, not a fitted national/district exponent. It does not
-establish validation for district-average rainfall or transfer outside Punjab.
-A separate **Custom exponent** mode permits unvalidated 5–1440-minute scaling. Sub-daily values are marked
-as derived; confidence bounds propagate daily uncertainty only. Disable the
-checkbox beside the curve calculator to show 24-hour values only. Imported
-bias-corrected daily ensembles use the same scaling after daily aggregation.
+CMIP6 shows 24-hour results by default. Under **Daily duration scaling**,
+enable **Derive sub-daily curves with a custom exponent** and enter an exponent
+greater than 0 and less than 1, supported by local short-duration evidence.
+The Atlas uses `P_t=P_24*(t/1440)^alpha` and `i_t=60*P_t/t` to derive 5–1440-minute
+values from the fitted 24-hour depth, after daily bias correction where available.
+The same option applies to imported bias-corrected daily ensembles. The report
+and Excel workbook record the supplied exponent and identify the derived estimates.
+Their intervals carry forward uncertainty from the daily fit only.
 The native 3-hour workflow is no longer shown in the source selector.
 
 ### Retained native backend (not shown in the source selector)
@@ -275,9 +270,9 @@ rejected if coordinates or scenario labels are invalid, depth and intensity do
 not reconcile, curves are non-monotonic, return periods differ across models,
 or fewer than three models are available.
 
-Summary workbooks do not contain enough information to reconstruct daily
-precipitation, stationarity diagnostics, alternative-distribution fits, or
-sub-daily IDF. The Atlas therefore reports imported results at 24 hours only.
+The workbook supplies model-specific estimates at 24 hours. A custom exponent
+can derive shorter durations from those estimates. Analyses of daily rainfall,
+stationarity and alternative distributions require the underlying time series.
 
 ## Development
 

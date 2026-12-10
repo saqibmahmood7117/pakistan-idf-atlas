@@ -13,3 +13,9 @@ test('daily scaling ignores existing sub-daily rows and rejects invalid exponent
  assert.deepEqual(scaleDailyDurations([{...daily,durationMinutes:60}],.33),[]);
  assert.equal(scaleDailyDurations([daily,{...daily,durationMinutes:60}],.33).length,10);
 });
+
+test('daily scaling accepts unique durations within the daily record range', () => {
+  const rows = scaleDailyDurations([daily], 0.4, [NaN, -1, 0, 1500, 240, 60, 60, 1440]);
+  assert.deepEqual(rows.map(row => row.durationMinutes), [60, 240, 1440]);
+  assert.deepEqual(rows.at(-1), daily);
+});

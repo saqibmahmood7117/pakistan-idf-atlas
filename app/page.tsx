@@ -9,7 +9,6 @@ import { retrieveOpenMeteoSpatial, type SpatialRainSnapshot } from "../lib/spati
 import { DEFAULT_DISTRICT_BOUNDARY } from "../lib/default-boundary";
 import DistrictSelector from "./components/district-selector";
 import { PAKISTAN_DISTRICT_GROUPS } from "../lib/district-catalogue";
-import { PAKISTAN_IMD } from "../lib/pakistan-duration-scaling";
 import { mmHrToInchHr } from "../lib/rainfall-units";
 import { ReportDailyRecord, ReportFindings } from "./components/report-findings";
 import { ReportAcronyms, ReportEquationGuide, ReportSteps } from "./components/report-explanation";
@@ -3046,9 +3045,9 @@ export default function App() {
     [end, setEnd] = useState(""),
     [method, setMethod] = useState<Method>("gev"),
     [axis, setAxis] = useState<"linear" | "log">("log"),
-    [exponent, setExponent] = useState(1/3),
-    [cmipScalingMethod, setCmipScalingMethod] = useState<"pakistan-imd" | "custom">("pakistan-imd"),
-    [cmipDailyScaling, setCmipDailyScaling] = useState(true),
+    [exponent, setExponent] = useState(0.33),
+    [cmipScalingEnabled, setCmipScalingEnabled] = useState(false),
+    [cmipScalingInput, setCmipScalingInput] = useState(""),
     [timeOfConcentrationMode, setTimeOfConcentrationMode] =
       useState<"manual" | "kirpich">("manual"),
     [manualTimeOfConcentration, setManualTimeOfConcentration] = useState(""),
@@ -3195,7 +3194,12 @@ export default function App() {
   );
   const dailyQc = useMemo(() => assess(filtered), [filtered]),
     hourlyQc = useMemo(() => assessHourly(hourlyFiltered), [hourlyFiltered]);
-  const cmipScalingExponent = cmipScalingMethod === "pakistan-imd" ? PAKISTAN_IMD.alpha : exponent;
+  const cmipScalingExponent = Number(cmipScalingInput);
+  const validCmipScalingExponent = cmipScalingExponent > 0 && cmipScalingExponent < 1;
+  const cmipDailyScaling = cmipScalingEnabled && validCmipScalingExponent;
+  const reportScalingExponent = sourceTab === "cmip6"
+    ? cmipDailyScaling ? cmipScalingExponent : null
+    : exponent;
   const activeObservedQc = observedResolution === "daily" ? dailyQc : hourlyQc;
   const manualObservedLoaded =
     sourceTab === "observed" &&
@@ -3802,7 +3806,11 @@ export default function App() {
             : modelTab === "nonstationary"
               ? nonstationaryCmip.rows
               : stationaryCmip,
-    results = sourceTab === "cmip6" ? (cmipDailyScaling ? scaleDailyDurations(baseResults, cmipScalingExponent, cmipScalingMethod === "pakistan-imd" ? PAKISTAN_IMD.durationsMinutes : undefined) : baseResults.filter(row=>row.durationMinutes===1440)) : baseResults,
+    results = sourceTab === "cmip6"
+      ? cmipDailyScaling
+        ? scaleDailyDurations(baseResults, cmipScalingExponent)
+        : baseResults.filter(row => row.durationMinutes === 1440)
+      : baseResults,
     shown = results.filter((r) => r.method === method),
     reportDurations = [...new Set(shown.map(row=>row.durationMinutes))].sort((a,b)=>a-b),
     sourceLabel =
@@ -3933,7 +3941,6 @@ export default function App() {
       : "Check the source and date range. For daily observations, supply at least eight years with at least 90% of daily readings in each year.";
   const reportDurationBasis = !shown.length ? "Duration evidence will be listed after a fit is available."
     : !reportHasDerivedDurations ? (reportNativeHourly ? "The displayed durations use consecutive hourly totals." : "The analysis reports a 24-hour return level for each available return period.")
-    : sourceTab === "cmip6" && cmipScalingMethod === "pakistan-imd" ? "The 1-, 2-, 3-, 4-, 6- and 12-hour depths use the published IMD reduction formula with depth exponent 1/3, applied to the 24-hour estimates."
     : reportNativeHourly ? `Rolling hourly observations support the 1–24-hour fits. Shorter results use the one-hour estimate and a depth-scaling exponent of ${exponent.toFixed(3)}.`
     : `The 24-hour estimate supplies the base depth. Shorter durations use the depth-scaling exponent ${(sourceTab === "cmip6" ? cmipScalingExponent : exponent).toFixed(3)}.`;
   const reportDate = new Intl.DateTimeFormat("en-GB", {
@@ -5728,13 +5735,12 @@ export default function App() {
     const XLSX = await import("xlsx"),
       wb = XLSX.utils.book_new();
     if (sourceTab === "cmip6" && cmipDailyScaling) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{
-      method:cmipScalingMethod === "pakistan-imd" ? PAKISTAN_IMD.method : "Custom power duration scaling",
-      depth_exponent_alpha:cmipScalingExponent,intensity_exponent:cmipScalingExponent-1,
-      equation:"P_t=P_24*(t/1440)^alpha; i_t=60*P_t/t",duration_minutes:reportDurations.join(", "),
-      reference:cmipScalingMethod === "pakistan-imd" ? PAKISTAN_IMD.citation : "User supplied; no literature validation",
-      doi:cmipScalingMethod === "pakistan-imd" ? PAKISTAN_IMD.doi : "not applicable",
-      reference_url:cmipScalingMethod === "pakistan-imd" ? PAKISTAN_IMD.url : "not applicable",
-      exponent_basis:cmipScalingMethod === "pakistan-imd" ? PAKISTAN_IMD.basis : "Uncalibrated user-selected exponent",
+      method: "Custom power duration scaling",
+      depth_exponent_alpha: cmipScalingExponent,
+      intensity_exponent: cmipScalingExponent - 1,
+      equation: "P_t=P_24*(t/1440)^alpha; i_t=60*P_t/t",
+      duration_minutes: reportDurations.join(", "),
+      exponent_basis: "User-supplied exponent",
       correction_order:"Daily correction where available, daily return-level fitting, then duration scaling",
       limitation:"Derived sub-daily estimates; not independently corrected or gauge-validated sub-daily rainfall. Daily uncertainty propagated; scaling uncertainty excluded."
     }]), "Duration Scaling");
@@ -7728,7 +7734,7 @@ export default function App() {
                 <div><span>Project location</span><strong>{spatialMode === "district" ? matchedBoundaryFeature ? `${district} district spatial series · ${matchedBoundaryIdentity?.code}` : "Load the selected district polygon" : cmipCoordinateReady ? `Verified project grid cell · ${coordinateLat.toFixed(5)}, ${coordinateLon.toFixed(5)}` : "Point coordinates inside the project coverage required"}</strong></div>
                 <div><span>Historical overlap</span><strong>{cmipImportedReady ? cmipImportedWorkbook?.historicalPeriod : activeCmipBiasAudit ? `${cmipMatchedBaseline.years.length} common years · ${cmipHistoricalQc.eligibleYears} GCM years · ${cmipReferenceAms.length} ${cmipReferenceLabel} years` : "Awaiting baseline retrieval · 1985–2014"}</strong></div>
                 <div><span>Daily bias correction</span><strong>{cmipImportedReady ? `Precomputed and validated in workbook · ${cmipReferenceLabel}` : cmipQdmReady ? `12 monthly QDM groups · ${useEra5BiasReference ? "reanalysis-corrected" : "gauge-corrected"}` : `Pending historical + ${cmipReferenceLabel} comparison`}</strong></div>
-                <div><span>Sub-daily basis</span><strong>{cmipDailyScaling ? `Daily duration scaling · α = ${cmipScalingMethod === "pakistan-imd" ? "1/3" : cmipScalingExponent} · derived sub-daily curves` : "Daily product · 24-hour results only"}</strong></div>
+                <div><span>Sub-daily basis</span><strong>{cmipDailyScaling ? `Daily duration scaling · α = ${cmipScalingExponent} · derived sub-daily curves` : "Daily product · 24-hour results only"}</strong></div>
                 <div><span>Active ensemble</span><strong>{cmipActiveEnsembleModels.length} models stored · {cmipRecommendedStored}/10 recommended · minimum 3</strong></div>
                 <div><span>Record status</span><strong>{cmipImportedReady ? cmipImportedWorkbook?.validationStatus : cmipDataReady ? projectionEvidenceStatus(cmipStationarity.n, 500) : "Awaiting future GCM retrieval"}</strong></div>
               </div>
@@ -8708,11 +8714,17 @@ export default function App() {
             </div>
             {sourceTab === "cmip6" && <section className="tc-calculator" aria-label="Daily duration scaling">
               <h3>Daily duration scaling</h3>
-              <label><input type="checkbox" checked={cmipDailyScaling} onChange={e=>setCmipDailyScaling(e.target.checked)} /> Convert daily return levels to sub-daily curves</label>
-              <label>Duration scaling method<select aria-label="Duration scaling method" value={cmipScalingMethod} onChange={e=>setCmipScalingMethod(e.target.value as "pakistan-imd"|"custom")}><option value="pakistan-imd">Pakistan literature · IMD one-third (Haseeb et al., 2025)</option><option value="custom">Custom exponent · unvalidated 5-minute to 24-hour scaling</option></select></label>
-              {cmipScalingMethod === "pakistan-imd" ? <p><strong>α = 1/3 exactly; intensity exponent = −2/3.</strong> Published durations: 1, 2, 3, 4, 6, 12 and 24 hours. <a href={PAKISTAN_IMD.url} target="_blank" rel="noreferrer">Haseeb et al. (2025), Section 3.2, Equation (1)</a>. No sub-hour results are inferred in this preset.</p> : <label>Daily scaling exponent α<input aria-label="Daily scaling exponent α" type="number" min="0.01" max="0.99" step="0.01" value={exponent} onChange={e=>{const value=Number(e.target.value);if(value>0 && value<1)setExponent(value);}} /></label>}
-              <p><strong>Pₜ = P₂₄ × (t/1440)ᵅ; iₜ = 60Pₜ/t.</strong> P₂₄ is the fitted 24-hour depth in mm, t is duration in minutes, and α controls how depth changes with duration. Scaling is applied after daily bias correction when available. It does not create a continuous sub-daily rainfall series.</p>
-              <p className="tc-caution">Sub-daily curves are derived, not independently bias-corrected. {cmipScalingMethod === "pakistan-imd" ? PAKISTAN_IMD.basis : "The custom exponent is user-supplied, not literature-validated. Sub-hour estimates are extrapolations requiring independent evidence."} Confidence bounds propagate daily-fit uncertainty only and exclude scaling uncertainty.</p>
+              <label><input type="checkbox" checked={cmipScalingEnabled} onChange={e => setCmipScalingEnabled(e.target.checked)} /> Derive sub-daily curves with a custom exponent</label>
+              {cmipScalingEnabled && <>
+                <label>Daily scaling exponent α
+                  <input type="number" min="0" max="1" step="any" value={cmipScalingInput}
+                    onChange={e => setCmipScalingInput(e.target.value)}
+                    aria-describedby="cmip-scaling-range" aria-invalid={cmipScalingInput !== "" && !validCmipScalingExponent} />
+                </label>
+                <p id="cmip-scaling-range">Enter a locally supported exponent greater than 0 and less than 1. {!validCmipScalingExponent && "The chart shows 24-hour estimates until you enter a valid exponent."}</p>
+                <p><strong>Pₜ = P₂₄ × (t/1440)ᵅ, iₜ = 60Pₜ/t.</strong> P₂₄ is the fitted 24-hour depth in mm, t is duration in minutes, and α controls how depth changes with duration.</p>
+                <p className="tc-caution">The Atlas derives shorter-duration estimates after any daily bias correction. The plotted intervals carry forward uncertainty from the daily fit only. Compare the shorter durations with local sub-daily observations before design use.</p>
+              </>}
             </section>}
             <PowerIntensityCalculator key={sourceTab} rows={shown} globalFit={idfEquation} defaultEquationMode={sourceTab === "cmip6" ? "power" : "sherman"} />
             {shown.some((r) => r.durationMinutes <= 1440) ? (
@@ -9932,9 +9944,6 @@ export default function App() {
           </p>
 
           {sourceTab === "cmip6" && <div className="report-decision"><h3>Bias-correction spatial support</h3><p>Selected mode: {spatialMode === "district" ? `${district} district spatial series` : "point/grid-cell series"}. {activeCmipBiasAudit ? activeCmipBiasAudit.correctionOrder : "No matching historical spatial calibration has been completed for this selection."}</p>{activeCmipBiasAudit && <><p>Historical GCM: {activeCmipBiasAudit.historicalSpatialMethod}; {activeCmipBiasAudit.historicalGridCells} cells. Reference: {activeCmipBiasAudit.referenceSpatialMethod}; {activeCmipBiasAudit.referenceGridCells ?? "not applicable"} cells.</p><p>Boundary: {activeCmipBiasAudit.boundarySource ?? "point"} · {activeCmipBiasAudit.boundaryCode ?? "not applicable"} · {activeCmipBiasAudit.boundaryVersion ?? "not applicable"}. Common eligible years: {activeCmipBiasAudit.commonEligibleYears.join(", ")}. Model member: {activeCmipBiasAudit.member}.</p></>}<p>District QDM corrects the aggregated daily series, not every grid cell independently. {cmipDailyScaling ? `Sub-daily curves use daily duration scaling with α=${cmipScalingExponent} after daily bias correction.` : "Only 24-hour results are displayed."} ERA5 district reference sampling is approximate and does not establish gauge accuracy. Point gauge duration ratios are not applied to district-average rainfall.</p></div>}
-          {sourceTab === "cmip6" && reportHasDerivedDurations && cmipScalingMethod === "pakistan-imd" && <p>
-            The one-third reduction formula is a published empirical relation used in a Punjab study. The selected district may need its own short-duration validation. See section 3.2, equation 1 of <a href={PAKISTAN_IMD.url}>Haseeb et al. (2025)</a>.
-          </p>}
           <ReportSteps imported={sourceTab === "cmip6" && cmipImportedReady} hourly={activeNativeHourly && modelTab === "stationary"} source={sourceLabel} durationBasis={reportDurationBasis} cmip={sourceTab === "cmip6"} />
           <div className="method-flow">
             <div>
@@ -10445,7 +10454,7 @@ export default function App() {
                 ? `The imported workbook supplies model-specific, bias-corrected 24-hour GEV return levels for ${cmipImportedWorkbook.locationName}, ${CMIP6_SCENARIOS[cmipScenario].label} and ${cmipPeriod}. The Atlas independently checks coordinates, scenario/period labels, depth-to-intensity conversion, monotonicity, shared return periods and ensemble reconciliation, then reports the model median with P10–P90 spread. It does not reconstruct daily precipitation or sampling-confidence limits from the summary values. ${cmipDailyScaling ? `Derived sub-daily curves use the selected duration-scaling method with alpha=${cmipScalingExponent}; they are not independently corrected sub-daily data.` : "Only daily return levels are reported."}`
               : cmipDataReady
                 ? cmipQdmReady
-                  ? `Every future daily precipitation value for ${cmipModel}, ${CMIP6_SCENARIOS[cmipScenario].label}, ${cmipMetadata?.member ?? "member not reported"} and ${cmipPeriod} is bias-corrected by calendar-month multiplicative QDM using the 1985–2014 historical GCM and ${cmipReferenceLabel}. Annual maxima and the active ${modelTab} 24-hour GEV are fitted after correction. ${useEra5BiasReference ? "This is reanalysis-corrected, not gauge-corrected." : "This is gauge-corrected."} Only the daily/24-hour series is bias-corrected. ${cmipDailyScaling ? `Sub-daily return levels are subsequently derived using ${cmipScalingMethod === "pakistan-imd" ? "the published IMD one-third reduction formula (Haseeb et al., 2025)" : "custom duration scaling"}.` : "No sub-daily scaling is enabled."}`
+                  ? `Every future daily precipitation value for ${cmipModel}, ${CMIP6_SCENARIOS[cmipScenario].label}, ${cmipMetadata?.member ?? "member not reported"} and ${cmipPeriod} is bias-corrected by calendar-month multiplicative QDM using the 1985–2014 historical GCM and ${cmipReferenceLabel}. Annual maxima and the active ${modelTab} 24-hour GEV are fitted after correction. ${useEra5BiasReference ? "This is reanalysis-corrected, not gauge-corrected." : "This is gauge-corrected."} Only the daily/24-hour series is bias-corrected. ${cmipDailyScaling ? `Sub-daily return levels are derived using the supplied exponent α=${cmipScalingExponent}.` : "The report shows fitted 24-hour return levels."}`
                   : `The fitted values use the retrieved NASA NEX-GDDP-CMIP6 daily precipitation for ${cmipModel}, ${CMIP6_SCENARIOS[cmipScenario].label}, ${cmipMetadata?.member ?? "member not reported"} and ${cmipPeriod}. Bias correction has not yet been applied; retrieve the historical GCM and selected reference before design use.`
                 : `NASA NEX-GDDP-CMIP6 is selected for ${cmipModel}, ${CMIP6_SCENARIOS[cmipScenario].label} and ${cmipPeriod}, but no daily precipitation has been retrieved or fitted.`
                 : onlineReady && onlineResolution === "hourly"
@@ -11104,7 +11113,7 @@ export default function App() {
 
         <section className="report-section section-break">
           <h2 id="report-equations">Appendix A · Equations and parameter definitions</h2>
-          <ReportEquationGuide rows={shown} exponent={sourceTab === "cmip6" ? cmipScalingExponent : exponent} globalFit={idfEquation} cmip={sourceTab === "cmip6"} />
+          <ReportEquationGuide rows={shown} exponent={reportScalingExponent} globalFit={idfEquation} cmip={sourceTab === "cmip6"} />
         </section>
 
         <section className="report-section section-break">
@@ -11190,12 +11199,16 @@ export default function App() {
                 <tr>
                   <th>Sub-native duration</th>
                   <td>
-                    Power-law depth scaling; exponent {(sourceTab === "cmip6" ? cmipScalingExponent : exponent).toFixed(6)}
+                    {reportScalingExponent === null
+                      ? "24-hour resolution"
+                      : `Power-law depth scaling with α=${reportScalingExponent.toFixed(6)}`}
                   </td>
                   <td>
                     {activeNativeHourly
                       ? "Only 5- to 30-minute values are derived from the 1-hour fit."
-                      : "All durations below 24 hours are derived."}
+                      : reportScalingExponent === null
+                        ? "The daily series supplies the fitted 24-hour return levels."
+                        : "All durations below 24 hours are derived."}
                   </td>
                 </tr>
                 <tr>
