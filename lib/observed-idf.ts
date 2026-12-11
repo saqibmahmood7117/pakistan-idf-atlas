@@ -68,15 +68,17 @@ export function hourlyAnnualMaxima(records:HourlyRecord[],durationHours:number,m
  }
  const result=[...out].sort((a,b)=>a[0]-b[0]).map(([year,depthMm])=>({year,depthMm}));cache.set(cacheKey,result);hourlyMaximaCache.set(records,cache);return result.map(row=>({...row}));
 }
+export function endingHourRainfallDate(timestamp: string): string {
+  const date = timestamp.slice(0, 10);
+  if (timestamp.slice(11, 16) !== "00:00") return date;
+  const midnight = Date.parse(`${date}T00:00:00Z`);
+  return Number.isFinite(midnight) ? new Date(midnight - 3_600_000).toISOString().slice(0, 10) : "";
+}
 export function hourlyToDailyTotals(records: HourlyRecord[], intervalEnding = false): DailyRecord[] {
   const groups = new Map<string, { sum: number; count: number }>();
   for (const [key, precipitationMm] of prepareHourly(records).entries) {
-    let date = key.slice(0, 10);
-    if (intervalEnding && key.endsWith("T00:00")) {
-      const midnight = Date.parse(`${key}:00Z`);
-      if (!Number.isFinite(midnight)) continue;
-      date = new Date(midnight - 3_600_000).toISOString().slice(0, 10);
-    }
+    const date = intervalEnding ? endingHourRainfallDate(key) : key.slice(0, 10);
+    if (!date) continue;
     const group = groups.get(date) ?? { sum: 0, count: 0 };
     group.sum += precipitationMm;
     group.count++;

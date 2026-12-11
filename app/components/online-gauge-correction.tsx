@@ -1,4 +1,24 @@
-import type { StationBiasCorrection, StationRainfall } from '../../lib/online-gauge-correction';
+import { STATION_SCALING_REFERENCE, type MonthlyStationFactor, type StationBiasCorrection, type StationRainfall } from '../../lib/online-gauge-correction';
+
+export function StationBiasFactorTable({ months }: { months: MonthlyStationFactor[] }) {
+  return <table>
+    <caption>Monthly precipitation correction factors</caption>
+    <thead><tr>
+      <th scope="col">Month</th>
+      <th scope="col">Paired days</th>
+      <th scope="col">Gauge mean (mm/day)</th>
+      <th scope="col">Source mean (mm/day)</th>
+      <th scope="col">Factor</th>
+    </tr></thead>
+    <tbody>{months.map(month => <tr key={month.month}>
+      <th scope="row">{month.monthName}</th>
+      <td>{month.matchedDays.toLocaleString()}</td>
+      <td>{month.gaugeMeanMmDay?.toPrecision(5) ?? '—'}</td>
+      <td>{month.sourceMeanMmDay?.toPrecision(5) ?? '—'}</td>
+      <td>{month.factor === null ? <>{month.status}<small>{month.reason}</small></> : `${month.factor.toPrecision(7)}×`}</td>
+    </tr>)}</tbody>
+  </table>;
+}
 
 export default function OnlineGaugeCorrection({ enabled, onEnable, gauge, onUpload, uploadMessage,
   latitude, longitude, onLatitude, onLongitude, busy, fit, status, hourly, resultsReady,
@@ -49,16 +69,17 @@ export default function OnlineGaugeCorrection({ enabled, onEnable, gauge, onUplo
       {gauge && <p><strong>{gauge.fileName}</strong> · {gauge.records.length.toLocaleString()} daily station values
         {` from ${gauge.records[0].date} to ${gauge.records.at(-1)!.date}`}</p>}
       {uploadMessage && <p role="status">{uploadMessage}</p>}
-      <p>The factor is the gauge total divided by the online total for matching dates. The Atlas multiplies each retrieved depth by that factor before fitting the IDF curves. Use matching daily accumulation windows.</p>
-      {hourly && <p>For hourly sources, calibration uses complete UTC daily totals. The factor then applies to each retrieved hour.</p>}
+      <p>Monthly linear scaling groups the paired dates by calendar month across all overlap years. Each month's factor is its mean gauge depth divided by its mean raw source depth. Include dry days and use matching accumulation windows.</p>
+      <p>For example, July means of 6.0 and 4.8 mm/day give a July factor of 1.25. A raw July depth of 40 mm becomes 50 mm. The Atlas applies the monthly factors before calculating annual maxima. <a href={STATION_SCALING_REFERENCE.url} target="_blank" rel="noreferrer">{STATION_SCALING_REFERENCE.label}</a></p>
+      {hourly && <p>Hourly calibration uses complete UTC daily totals. Each retrieved hour uses the factor of its rainfall day. An hour ending at midnight belongs to the preceding day.</p>}
       <div aria-live="polite">
-        {fit?.status === 'ready' ? <div className="gcm-evidence-grid">
-          <div><span>Correction factor</span><strong>{fit.factor.toPrecision(8)}×</strong></div>
-          <div><span>Matched daily records</span><strong>{fit.matchedDays.toLocaleString()} days</strong><small>{fit.firstDate} to {fit.lastDate}</small></div>
-          <div><span>Matched rainfall totals</span><strong>{fit.gaugeTotalMm.toFixed(2)} mm gauge · {fit.sourceTotalMm.toFixed(2)} mm online</strong></div>
-        </div> : status && <p className="gcm-validation-message">{status}</p>}
+        {fit && fit.matchedDays > 0 && <p><strong>{fit.matchedDays.toLocaleString()} paired days</strong> from {fit.firstDate} to {fit.lastDate}</p>}
+        {status && <p className="gcm-validation-message">{status}</p>}
       </div>
-      {fit?.status === 'ready' && resultsReady && <a href="#idf-results">View corrected IDF curves</a>}
+      {fit && fit.months.length > 0 && <div className="table-scroll online-gauge-factors">
+        <StationBiasFactorTable months={fit.months} />
+      </div>}
+      {fit && !fit.reason && resultsReady && <a href="#idf-results">View corrected IDF curves</a>}
     </>}
   </section>;
 }

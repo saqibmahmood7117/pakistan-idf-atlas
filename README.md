@@ -135,19 +135,27 @@ the imported files remain in the browser workflow.
 3. Pick an online dataset and a retrieval period that overlaps the gauge dates.
    Select **Retrieve at station & correct rainfall**. The Atlas retrieves the
    selected source at the entered point.
-4. Review the factor and paired dates. The factor equals the sum of observed
-   depths divided by the sum of raw online depths over valid matching dates,
-   including dry days. Both totals must be positive. The Atlas multiplies every
-   retrieved depth by this factor before estimating annual maxima and fitting IDF
-   curves. For hourly sources, calibration uses complete UTC daily totals and the
-   correction applies to each hourly depth.
+4. Review the monthly factors and paired day counts. For each calendar month,
+   pool matching dates across the overlap years, including dry days. Divide the
+   mean gauge depth by the mean raw source depth in mm/day. Because the means use
+   the same days, dividing the paired totals for that month gives the same
+   factor. Multiply each depth by its month's factor before calculating annual
+   maxima and fitting IDF curves. [Fang et al. (2015), Eq. (5)](https://doi.org/10.5194/hess-19-2547-2015)
 5. Select **View corrected IDF curves** after fitting. **Download raw and corrected
    rainfall** exports both series. The rainfall and IDF workbooks include a
-   **Gauge Bias Correction** sheet with the coordinates, overlap, totals and factor.
+   **Gauge Bias Correction** sheet with the coordinates, paired dates, means,
+   totals, and factor for each calendar month.
 
-The single factor aligns the paired rainfall totals and preserves the relative
-variation of the source depths. Daily source data support 24-hour estimates.
-Shorter durations still use the Atlas duration-scaling equation.
+For example, paired July means of 6.0 mm/day at the gauge and 4.8 mm/day in the
+source give a factor of 1.25. A 40 mm July depth becomes 50 mm. Hourly calibration
+uses complete UTC daily totals. Each hourly depth is multiplied by the factor
+for its rainfall day, with midnight-ending hours assigned to the preceding day.
+
+The Atlas needs paired dates and a positive source mean for each month it
+scales. A month with dry paired days and zero depths throughout the retrieved
+record keeps its zero depths. The correction targets monthly means. Errors in
+rainfall extremes can remain. Daily data support 24-hour estimates, and shorter
+durations still use the Atlas duration-scaling equation.
 
 ### Choose an online precipitation source with gauge validation and SHAP
 

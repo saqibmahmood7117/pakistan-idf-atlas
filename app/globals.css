@@ -369,6 +369,9 @@ footer small { color: var(--muted); font-size: 9px; }
 .district-grid-rainfall-figure svg { display: block; width: 100%; height: auto; }
 .online-gauge-file { grid-column: 1/-1; }
 .online-gauge-correction a { color: var(--teal); font-weight: 700; text-decoration: underline; }
+.online-gauge-factors table { min-width: 440px; margin: 0; background: #fff; }
+.online-gauge-factors caption { padding: 8px; text-align: left; color: var(--teal); font-weight: 700; }
+.online-gauge-factors small, .report-decision td small { display: block; color: var(--muted); }
 .source-ranking-provider-file { display: grid; gap: 6px; padding: 12px; border: 1px solid #c5dbdb; border-radius: 10px; }
 .source-ranking-provider-file input { max-width: 100%; }
 .source-ranking-provider-file button { justify-self: start; }
