@@ -443,15 +443,6 @@ Displayed maps and data can be downloaded as SVG and CSV, with source and
 boundary provenance. Other providers retain the district-series view when their
 individual grid values are not exposed. See [method and validation](docs/spatial-precipitation-map.md).
 
-### District grid rainfall for a selected date
-
-In **District grid rainfall map**, choose any of the 161 units in the permanent
-district map, a rainfall source and a UTC date. This retrieves a single interval
-directly. ERA5 and IFS provide representative daily or hourly samples. The
-NASA option shows raw daily cells from the individual CMIP6 model selected in
-**Daily CMIP6 projections**. The map clips known cell footprints to the
-selected district and shows rainfall depth in mm and inches.
-
 ### Average annual rainfall over the retrieved period
 
 The selected-district panel shows mean annual rainfall in mm/year and inches/year,

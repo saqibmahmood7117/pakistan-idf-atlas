@@ -2,7 +2,6 @@
 import IdfChartDownload from "./components/idf-chart-download";
 import PrecipitationSourceComparison from "./components/precipitation-source-comparison";
 import WatershedOutletMap from "./components/watershed-outlet-map";
-import DistrictRainfallMap, { type DistrictRainfallSource } from "./components/district-rainfall-map";
 import OnlineGaugeCorrection, { StationBiasFactorTable } from "./components/online-gauge-correction";
 import { correctStationRainfall, STATION_SCALING_REFERENCE, type StationRainfall } from "../lib/online-gauge-correction";
 import { annualRainfallSummary } from "../lib/annual-rainfall";
@@ -110,7 +109,6 @@ import {
 import {
   CMIP6_NCSS_SERVICE,
   cmip6DistrictMethod,
-  isCmip6Model,
   type Cmip6Catalogue,
   type Cmip6ExtractionMetadata,
   type Cmip6GridSelection,
@@ -287,15 +285,14 @@ async function retrieveCmip6RainfallSnapshot(
   timestamp: string,
   selection: Pick<Cmip6CatalogueSelection, "model" | "scenario" | "member">,
   geometry: OnlineGeometry,
-  signal?: AbortSignal,
 ): Promise<SpatialRainSnapshot> {
   const year = Number(timestamp.slice(0, 4));
-  const catalogue = await retrieveCmip6Catalogue({ ...selection, startYear: year, endYear: year }, { signal });
+  const catalogue = await retrieveCmip6Catalogue({ ...selection, startYear: year, endYear: year }, {});
   const file = catalogue.files.find(item => item.year === year);
   if (!file) throw new Error("NASA has no matching precipitation file for this year.");
   const value = await postCmip6<Cmip6AnnualResponse>({
     action: "year", ...selection, ...file, member: catalogue.selectedMember, mode: "district", geometry, spatialDate: timestamp,
-  }, { signal });
+  });
   if (!Array.isArray(value.spatialCells) || !value.spatialCells.length)
     throw new Error("NASA returned no native spatial values for this date. Calendar gaps remain empty.");
   return {
@@ -3060,7 +3057,6 @@ function BoundaryMap({
 
 export default function App() {
   const [district, setDistrict] = useState("Peshawar"),
-    [rainfallDistrictOverride, setRainfallDistrictOverride] = useState<string | null>(null),
     [name, setName] = useState("Observed gauge"),
     [observedResolution, setObservedResolution] = useState<"daily" | "hourly">(
       "daily",
@@ -3485,11 +3481,6 @@ export default function App() {
   const matchedBoundaryName = boundaryLevel === "district"
     ? matchedBoundaryFeature && boundaryName(matchedBoundaryFeature)
     : mapSelection;
-  const rainfallDistrict = rainfallDistrictOverride ?? district;
-  const rainfallBoundary = useMemo(() => {
-    const feature = findDistrictBoundary(projectDistrictGeo?.features, rainfallDistrict);
-    return feature ? { ...boundaryFeatureIdentity(feature.properties), geometry: feature.geometry } : null;
-  }, [projectDistrictGeo, rainfallDistrict]);
   const districtRepresentativePoint = useMemo(
     () =>
       matchedBoundaryFeature
@@ -3699,23 +3690,6 @@ export default function App() {
     if(sourceTab === "online" && (onlineSource === "era5" || onlineSource === "ifs"))return retrieveOpenMeteoSpatial({source:onlineSource,resolution:onlineResolution,geometry:matchedBoundaryFeature.geometry,timestamp,fetchJson:url=>fetchOpenMeteoInBrowser(url)});
     if(sourceTab !== "cmip6" || !cmipMetadata)throw Error("Individual source-grid values are not available for this provider in the map. Its retrieved district mean remains available.");
     return retrieveCmip6RainfallSnapshot(timestamp, cmipMetadata, matchedBoundaryFeature.geometry);
-  }
-  const rainfallGcm = sourceTab === "cmip6" && cmipSelectionMode === "individual" && isCmip6Model(cmipModel)
-    ? { model: cmipModel, scenario: cmipScenario, member: cmipMember }
-    : undefined;
-  const [rainfallStartYear, rainfallEndYear] = cmipPeriod.split("-");
-  function retrieveDistrictSourceGrid(
-    source: DistrictRainfallSource, geometry: OnlineGeometry, timestamp: string,
-    resolution: OnlineTemporalResolution, signal: AbortSignal,
-  ) {
-    if (source === "cmip6") {
-      if (!rainfallGcm) throw new Error("Choose an individual CMIP6 model and scenario for the district map.");
-      return retrieveCmip6RainfallSnapshot(timestamp, rainfallGcm, geometry, signal);
-    }
-    return retrieveOpenMeteoSpatial({
-      source, resolution, geometry, timestamp, sampling: "map",
-      fetchJson: url => fetchOpenMeteoInBrowser(url, false, signal),
-    });
   }
   const activeStationarity =
       sourceTab === "online"
@@ -5348,19 +5322,11 @@ export default function App() {
   }
   function chooseDistrict(value: string, lock = true) {
     if (manualObservedLoaded) return;
-    setRainfallDistrictOverride(null);
     setDistrict(value);
     setMapSelection(value);
     setDistrictLocked(lock);
     if (boundaryLevel !== "district")
       void loadOnlineBoundary("district", value);
-  }
-  function chooseRainfallDistrict(value: string) {
-    if (manualObservedLoaded || spatialMode === "point" || onlineBusy || cmipBusy) {
-      setRainfallDistrictOverride(value);
-      return;
-    }
-    chooseDistrict(value);
   }
   function useDistrictRepresentativePoint() {
     if (!districtRepresentativePoint) return;
@@ -5428,7 +5394,6 @@ export default function App() {
         (d) => normalizeBoundaryName(d) === normalizeBoundaryName(value),
       );
       if (matched) {
-        setRainfallDistrictOverride(null);
         setDistrict(matched);
         setMapSelection(matched);
       }
@@ -8404,12 +8369,6 @@ export default function App() {
               onSelect={chooseBoundaryFeature}
               onHover={previewBoundaryFeature}
             />
-            <DistrictRainfallMap district={rainfallDistrict} boundary={rainfallBoundary}
-              onDistrictChange={chooseRainfallDistrict} retrieveGrid={retrieveDistrictSourceGrid}
-              cmip={rainfallGcm ? {
-                label: `${rainfallGcm.model} · ${rainfallGcm.scenario} · ${rainfallGcm.member} · ${cmipPeriod}`,
-                startDate: `${rainfallStartYear}-01-01`, endDate: `${rainfallEndYear}-12-31`,
-              } : undefined}/>
             <SpatialPrecipitationMap key={`${sourceTab}|${currentCmipSpatialKey}|${spatialSeriesMetadata?.retrievedAt??"none"}`} district={district} geometry={matchedBoundaryFeature?.geometry} records={spatialMapRecords} annualSummary={spatialAnnualRainfall} calendar={sourceTab === "cmip6" ? cmipMetadata?.sourceCalendar : "standard"} hourlyIntervalEnding={sourceTab === "online" && onlineResolution === "hourly"} boundaryCode={matchedBoundaryIdentity?.code} boundaryVersion={matchedBoundaryIdentity?.version} boundarySource={matchedBoundaryIdentity?.source}
               source={sourceTab === "cmip6" && cmipMetadata ? `${cmipMetadata.dataset} · ${cmipMetadata.model} · ${cmipMetadata.scenario} · ${cmipMetadata.member}` : onlineMetadata?.dataset ?? "No matching district series"}
               basis={sourceTab === "cmip6" ? cmipQdmReady ? "Retrieved district daily series after monthly QDM correction; not a cell-wise corrected field." : cmipMetadata?.nearestCellFallback ? "Retrieved nearest-cell representative series; this small polygon was not resolved as a district raster." : "Retrieved raw district daily series; no bias correction applied." : "Retrieved provider district average; approximate spatial sampling where documented."}

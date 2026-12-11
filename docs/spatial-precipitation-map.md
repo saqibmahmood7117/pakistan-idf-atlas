@@ -7,19 +7,6 @@ retrieved in district mode. Point series, gauge observations and IDF return leve
 are not painted as district rainfall fields. Changing boundary/source selection
 invalidates the displayed series/snapshot.
 
-## District grid rainfall map
-
-Select a province and district in the panel or click a district on the main
-map. The panel retrieves a single interval using that district's exact polygon
-and version from the permanent Districts.zip. Choose a UTC date and, for hourly
-sources, an hour. ERA5 and IFS request up to 16 representative locations. IFS
-shows sample markers and ERA5 shows known footprints clipped to the district.
-The NASA option uses the individual GCM, scenario, realization and period
-selected in Daily CMIP6 projections. Inspect a sample to read raw depth in mm
-and inches. The retrieved district series and mean annual totals appear in the
-series panel below. Switching districts keeps the date and clears the previous
-district's layer until the new rainfall is requested.
-
 ## Retrieved district-series view
 
 The native date/hour and slider select an existing QC-retained record. The polygon

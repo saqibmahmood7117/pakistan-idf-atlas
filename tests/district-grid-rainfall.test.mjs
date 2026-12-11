@@ -4,7 +4,7 @@ import test from 'node:test';
 import { boundaryFeatureIdentity, findDistrictBoundary } from '../lib/district-boundaries.ts';
 import { PAKISTAN_DISTRICT_GROUPS } from '../lib/district-catalogue.ts';
 import { DEFAULT_DISTRICT_BOUNDARY } from '../lib/default-boundary.ts';
-import { geometryBounds } from '../lib/online-precipitation.ts';
+import { ERA5_DISTRICT_CELL_LIMIT, geometryBounds } from '../lib/online-precipitation.ts';
 import { retrieveOpenMeteoSpatial } from '../lib/spatial-precipitation.ts';
 
 const { features } = JSON.parse(readFileSync(new URL(`../public${DEFAULT_DISTRICT_BOUNDARY.url}`, import.meta.url), 'utf8'));
@@ -23,7 +23,7 @@ test('every province-wise district choice resolves to its own permanent polygon'
   assert.equal(findDistrictBoundary(features, 'Unknown location'), null);
 });
 
-test('direct district mapping requests the same UTC date over each selected polygon', async () => {
+test('retrieved district series snapshots use the selected polygon and UTC date', async () => {
   const date = '2022-08-26';
   const windows = [];
   for (const name of ['Peshawar', 'Karachi Central', 'Skardu']) {
@@ -31,7 +31,7 @@ test('direct district mapping requests the same UTC date over each selected poly
     assert.ok(feature);
     const { south, north, west, east } = geometryBounds(feature.geometry);
     const snapshot = await retrieveOpenMeteoSpatial({
-      source: 'era5', resolution: 'daily', geometry: feature.geometry, timestamp: date, sampling: 'map',
+      source: 'era5', resolution: 'daily', geometry: feature.geometry, timestamp: date,
       fetchJson: async request => {
         const url = new URL(request);
         const latitudes = url.searchParams.get('latitude').split(',').map(Number);
@@ -39,7 +39,7 @@ test('direct district mapping requests the same UTC date over each selected poly
         assert.equal(url.searchParams.get('start_date'), date);
         assert.equal(url.searchParams.get('end_date'), date);
         assert.equal(url.searchParams.get('timezone'), 'UTC');
-        assert.ok(latitudes.length && latitudes.length <= 16);
+        assert.ok(latitudes.length && latitudes.length <= ERA5_DISTRICT_CELL_LIMIT.daily);
         assert.ok(latitudes.every(latitude => latitude >= south - .25 && latitude <= north + .25), name);
         assert.ok(longitudes.every(longitude => longitude >= west - .25 && longitude <= east + .25), name);
         windows.push(`${latitudes[0]},${longitudes[0]}`);
