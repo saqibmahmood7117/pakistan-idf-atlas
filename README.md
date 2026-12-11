@@ -135,27 +135,32 @@ the imported files remain in the browser workflow.
 3. Pick an online dataset and a retrieval period that overlaps the gauge dates.
    Select **Retrieve at station & correct rainfall**. The Atlas retrieves the
    selected source at the entered point.
-4. Review the monthly factors and paired day counts. For each calendar month,
-   pool matching dates across the overlap years, including dry days. Divide the
-   mean gauge depth by the mean raw source depth in mm/day. Because the means use
-   the same days, dividing the paired totals for that month gives the same
-   factor. Multiply each depth by its month's factor before calculating annual
-   maxima and fitting IDF curves. [Fang et al. (2015), Eq. (5)](https://doi.org/10.5194/hess-19-2547-2015)
-5. Select **View corrected IDF curves** after fitting. **Download raw and corrected
-   rainfall** exports both series. The rainfall and IDF workbooks include a
-   **Gauge Bias Correction** sheet with the coordinates, paired dates, means,
-   totals, and factor for each calendar month.
+4. Choose a **Station correction method**. The Atlas fits it on valid common
+   days, including dry days. You can switch methods after retrieval, then review
+   the calibration and select **View corrected IDF curves** after fitting.
+5. Expand **Whole-year rainfall depths** to compare raw, corrected and available
+   gauge annual totals. The means use complete calendar years. **Download raw
+   and corrected rainfall** saves the paired analysis series. The rainfall and
+   IDF workbooks include **Gauge Bias Correction** and **Whole-Year Rainfall**,
+   along with the fitted mapping points when using quantile mapping.
 
-For example, paired July means of 6.0 mm/day at the gauge and 4.8 mm/day in the
-source give a factor of 1.25. A 40 mm July depth becomes 50 mm. Hourly calibration
-uses complete UTC daily totals. Each hourly depth is multiplied by the factor
-for its rainfall day, with midnight-ending hours assigned to the preceding day.
+| Method | Calibration and application |
+| --- | --- |
+| Daily linear scaling | Divide the paired means in a centred 31-day calendar window pooled across years. Apply the factor for the rainfall day. [Tudaji et al. (2025), Eq. (3), date-specific scaling](https://doi.org/10.3390/hydrology12080218) |
+| Monthly linear scaling | Divide the gauge mean daily depth by the source mean daily depth for each calendar month. Apply that month's factor. [Fang et al. (2015), Eq. (5)](https://doi.org/10.5194/hess-19-2547-2015) |
+| Yearly linear scaling | Sum the depths in each complete paired calendar year. Divide the mean gauge annual total by the mean source annual total and apply the resulting factor across the selected record. |
+| Empirical quantile mapping | Match monthly source ranks to gauge quantiles, interpolate between fitted depths and continue the largest fitted depth ratio above the calibration range. Zero source depths stay zero. [Fang et al. (2015), §3.2.6](https://doi.org/10.5194/hess-19-2547-2015) |
+| Local intensity scaling (LOCI) | Estimate a monthly source cutoff from the paired gauge wet-day count. Set depths at or below it to zero, then multiply retained depths by the ratio of gauge to retained-source wet-day means. [Fang et al. (2015), Eq. (7)](https://doi.org/10.5194/hess-19-2547-2015) |
 
-The Atlas needs paired dates and a positive source mean for each month it
-scales. A month with dry paired days and zero depths throughout the retrieved
-record keeps its zero depths. The correction targets monthly means. Errors in
-rainfall extremes can remain. Daily data support 24-hour estimates, and shorter
-durations still use the Atlas duration-scaling equation.
+For July gauge and source means of 6.0 and 4.8 mm/day, the monthly factor is
+1.25, so 40 mm becomes 50 mm. With hourly sources, calibration uses complete
+UTC rainfall days. The hour ending at midnight belongs to the preceding day.
+Quantile mapping and LOCI redistribute each adjusted daily total in proportion
+to its original hours, with incomplete source days excluded.
+
+The Atlas calculates annual maxima from the corrected depths and then fits the
+IDF curves. Errors in rainfall extremes can remain. Daily data support 24-hour
+estimates, and shorter durations still use the Atlas duration-scaling equation.
 
 ### Choose an online precipitation source with gauge validation and SHAP
 

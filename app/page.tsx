@@ -3,7 +3,8 @@ import IdfChartDownload from "./components/idf-chart-download";
 import PrecipitationSourceComparison from "./components/precipitation-source-comparison";
 import WatershedOutletMap from "./components/watershed-outlet-map";
 import OnlineGaugeCorrection, { StationBiasFactorTable } from "./components/online-gauge-correction";
-import { correctStationRainfall, STATION_SCALING_REFERENCE, type StationRainfall } from "../lib/online-gauge-correction";
+import { compareStationAnnualDepths, correctStationRainfall, STATION_CORRECTION_METHODS, STATION_MONTH_NAMES,
+  stationCorrectionUsesDailyTotals, type StationCorrectionMethod, type StationRainfall } from "../lib/online-gauge-correction";
 import { annualRainfallSummary } from "../lib/annual-rainfall";
 import { parseDailyGridCsv } from "../lib/online-grid-precipitation";
 import SpatialPrecipitationMap from "./components/spatial-precipitation-map";
@@ -3144,6 +3145,7 @@ export default function App() {
     [onlineMetadata, setOnlineMetadata] =
       useState<OnlineExtractionMetadata | null>(null),
     [onlineGaugeEnabled, setOnlineGaugeEnabled] = useState(false),
+    [onlineGaugeMethod, setOnlineGaugeMethod] = useState<StationCorrectionMethod>("monthly"),
     [onlineGaugeFile, setOnlineGaugeFile] = useState<StationRainfall | null>(null),
     [onlineGaugeUploadBusy, setOnlineGaugeUploadBusy] = useState(false),
     [onlineGaugeUploadMessage, setOnlineGaugeUploadMessage] = useState(""),
@@ -3371,13 +3373,22 @@ export default function App() {
       const daily = hourlyToDailyTotals(hourly, true);
       return {
         resolution: "hourly" as const,
-        ...correctStationRainfall(onlineGauge.records, daily, hourly, (row) => endingHourRainfallDate(row.timestamp)),
+        ...correctStationRainfall(onlineGauge.records, daily, hourly, (row) => endingHourRainfallDate(row.timestamp), onlineGaugeMethod),
       };
     }
     const daily = providerDailyQc.records;
-    return { resolution: "daily" as const, ...correctStationRainfall(onlineGauge.records, daily, daily, (row) => row.date) };
-  }, [onlineGaugeEnabled, onlineGauge, providerAtGauge, onlineResolution, providerHourlyQc.records, providerDailyQc.records]);
+    return { resolution: "daily" as const, ...correctStationRainfall(onlineGauge.records, daily, daily, (row) => row.date, onlineGaugeMethod) };
+  }, [onlineGaugeEnabled, onlineGauge, providerAtGauge, onlineResolution, providerHourlyQc.records, providerDailyQc.records, onlineGaugeMethod]);
   const activeOnlineGaugeFit = onlineGaugeCalculation?.records ? onlineGaugeCalculation.fit : null;
+  const onlineGaugeMethodDetails = STATION_CORRECTION_METHODS[onlineGaugeMethod];
+  const onlineGaugeAnnual = useMemo(() => {
+    if (sourceTab !== "online" || !onlineGaugeCalculation?.records || !onlineGauge) return null;
+    if (onlineGaugeCalculation.resolution === "hourly") {
+      return compareStationAnnualDepths(onlineGaugeCalculation.rawRecords, onlineGaugeCalculation.records, onlineGauge.records, true);
+    }
+    const dailyPlot = (values: DailyRecord[]) => values.map(row => ({ timestamp: row.date, precipitationMm: row.precipitationMm }));
+    return compareStationAnnualDepths(dailyPlot(onlineGaugeCalculation.rawRecords), dailyPlot(onlineGaugeCalculation.records), onlineGauge.records, false);
+  }, [sourceTab, onlineGaugeCalculation, onlineGauge]);
   const correctedOnlineDry = useMemo(
     () => onlineGaugeCalculation?.records?.every(row => row.precipitationMm === 0) ?? false,
     [onlineGaugeCalculation],
@@ -3390,8 +3401,9 @@ export default function App() {
   }, [onlineGaugeEnabled, onlineGaugeCalculation, providerDailyQc]);
   const onlineHourlyQc = useMemo(() => {
     if (!onlineGaugeEnabled) return providerHourlyQc;
-    return onlineGaugeCalculation?.resolution === "hourly" && onlineGaugeCalculation.records
-      ? { ...providerHourlyQc, records: onlineGaugeCalculation.records } : assessHourly([]);
+    if (onlineGaugeCalculation?.resolution !== "hourly" || !onlineGaugeCalculation.records) return assessHourly([]);
+    return onlineGaugeCalculation.fit.excludedIntervals ? assessHourly(onlineGaugeCalculation.records)
+      : { ...providerHourlyQc, records: onlineGaugeCalculation.records };
   }, [onlineGaugeEnabled, onlineGaugeCalculation, providerHourlyQc]);
   const onlineQc = onlineResolution === "hourly" ? onlineHourlyQc : onlineDailyQc;
   const onlineGaugeStatus = !onlineGauge
@@ -3399,30 +3411,42 @@ export default function App() {
     : !coordinateValid ? "Enter the latitude and longitude of the gauge."
     : !providerAtGauge ? "Select an overlapping period and retrieve the source at these gauge coordinates."
     : onlineGaugeCalculation?.fit.reason || (correctedOnlineDry ? "The corrected record has no wet intervals for IDF fitting." : "");
-  const onlineGaugeAudit = activeOnlineGaugeFit && onlineGauge && onlineMetadata ? activeOnlineGaugeFit.months.map((month) => ({
-    method: "Monthly multiplicative linear scaling",
-    reference: `${STATION_SCALING_REFERENCE.label} · ${STATION_SCALING_REFERENCE.url}`,
+  const onlineGaugeAudit = activeOnlineGaugeFit && onlineGauge && onlineMetadata ? activeOnlineGaugeFit.periods.map((period) => ({
+    method: onlineGaugeMethodDetails.label,
+    reference: `${onlineGaugeMethodDetails.referenceLabel} · ${onlineGaugeMethodDetails.referenceUrl}`,
     gauge_file: onlineGauge.fileName,
     station_latitude_wgs84: coordinateLat,
     station_longitude_wgs84: coordinateLon,
     returned_source_latitude: onlineMetadata.returnedLatitude,
     returned_source_longitude: onlineMetadata.returnedLongitude,
-    calendar_month: month.monthName,
-    month_number: month.month,
-    matched_days: month.matchedDays,
-    first_matched_date: month.firstDate,
-    last_matched_date: month.lastDate,
-    gauge_total_mm: month.gaugeTotalMm,
-    raw_online_total_mm: month.sourceTotalMm,
-    gauge_mean_mm_day: month.gaugeMeanMmDay,
-    raw_online_mean_mm_day: month.sourceMeanMmDay,
-    factor: month.factor,
-    status: month.status,
-    note: month.reason,
-    equation: "F_m = paired gauge mean / paired source mean; corrected depth = raw depth × F_m",
-    calibration_basis: onlineResolution === "hourly" ? "Matched complete UTC days from interval-ending hours, grouped by month" : "Matched daily dates grouped by calendar month",
+    calibration_period: period.label,
+    calendar_month: period.month !== null ? STATION_MONTH_NAMES[period.month - 1] : undefined,
+    month_number: period.month ?? undefined,
+    ...(onlineGaugeMethod === "daily" ? { calendar_day: period.key, window_days: 31 } : {}),
+    matched_days: period.matchedDays,
+    first_matched_date: period.firstDate,
+    last_matched_date: period.lastDate,
+    gauge_total_mm: period.gaugeTotalMm,
+    raw_online_total_mm: period.sourceTotalMm,
+    ...(onlineGaugeMethod === "yearly" ? {
+      gauge_mean_mm_year: period.gaugeMeanMm,
+      raw_online_mean_mm_year: period.sourceMeanMm,
+      complete_paired_years: activeOnlineGaugeFit.completeYears.join(", "),
+      incomplete_paired_years: activeOnlineGaugeFit.excludedYears.join(", "),
+    } : { gauge_mean_mm_day: period.gaugeMeanMm, raw_online_mean_mm_day: period.sourceMeanMm }),
+    gauge_wet_days: period.gaugeWetDays,
+    raw_online_wet_days: period.sourceWetDays,
+    source_wet_cutoff_mm: period.thresholdMm,
+    quantile_mapping_points: period.mapping?.length,
+    factor: period.factor,
+    status: period.status,
+    note: period.reason,
+    equation: onlineGaugeMethodDetails.equation,
+    calibration_basis: onlineResolution === "hourly" ? "Matched complete UTC days from interval-ending hours" : "Matched daily dates",
+    excluded_source_intervals: activeOnlineGaugeFit.excludedIntervals,
   })) : null;
-  const onlineRainfallLabel = `${onlineMetadata?.dataset ?? SOURCE_META[onlineSource].label}${activeOnlineGaugeFit ? " · monthly gauge bias-corrected" : ""}`;
+  const onlineRainfallLabel = `${onlineMetadata?.dataset ?? SOURCE_META[onlineSource].label}${activeOnlineGaugeFit
+    ? onlineGaugeMethod === "monthly" ? " · monthly gauge bias-corrected" : ` · gauge bias-corrected using ${onlineGaugeMethodDetails.label}` : ""}`;
   const onlinePlotRecords = useMemo<PrecipitationPlotRecord[]>(
       () =>
         onlineResolution === "hourly"
@@ -4444,7 +4468,7 @@ export default function App() {
       );
       setShowOnlinePrecipitationPlot(true);
       setOnlineMessage(
-        `Retrieved ${response.metadata.acceptedRecords.toLocaleString()} ${response.metadata.temporalResolution} values from ${response.metadata.returnedStart} to ${response.metadata.returnedEnd}. ${onlineGaugeEnabled ? "See the paired dates and monthly factors in the station panel." : "Quality control, duration-specific annual maxima and distribution fitting now use this provider series. The precipitation time-series plot is ready below."}`,
+        `Retrieved ${response.metadata.acceptedRecords.toLocaleString()} ${response.metadata.temporalResolution} values from ${response.metadata.returnedStart} to ${response.metadata.returnedEnd}. ${onlineGaugeEnabled ? "See the calibration and yearly totals in the station panel." : "Quality control, duration-specific annual maxima and distribution fitting now use this provider series. The precipitation time-series plot is ready below."}`,
       );
     } catch (error) {
       setOnlineRaw([]);
@@ -5481,18 +5505,45 @@ export default function App() {
     );
   }
   function onlinePrecipitationWorkbookRows(): Record<string, string | number>[] {
-    if (onlineResolution === "hourly") return onlineHourlyQc.records.map((row, index) => ({
-      timestamp_utc: row.timestamp,
-      precipitation_mm: row.precipitationMm,
-      ...(activeOnlineGaugeFit ? { raw_precipitation_mm: providerHourlyQc.records[index].precipitationMm } : {}),
-      qc_state: row.qc,
-    }));
+    if (onlineResolution === "hourly") {
+      const rawHourly = onlineGaugeCalculation?.resolution === "hourly" ? onlineGaugeCalculation.rawRecords : null;
+      return onlineHourlyQc.records.map((row, index) => ({
+        timestamp_utc: row.timestamp,
+        precipitation_mm: row.precipitationMm,
+        ...(rawHourly ? { raw_precipitation_mm: rawHourly[index].precipitationMm } : {}),
+        qc_state: row.qc,
+      }));
+    }
+    const rawDaily = onlineGaugeCalculation?.resolution === "daily" ? onlineGaugeCalculation.rawRecords : null;
     return onlineDailyQc.records.map((row, index) => ({
       date: row.date,
       precipitation_mm: row.precipitationMm,
-      ...(activeOnlineGaugeFit ? { raw_precipitation_mm: providerDailyQc.records[index].precipitationMm } : {}),
+      ...(rawDaily ? { raw_precipitation_mm: rawDaily[index].precipitationMm } : {}),
       qc_state: row.qc,
     }));
+  }
+
+  function appendOnlineGaugeAudit(wb: import("xlsx").WorkBook, XLSX: typeof import("xlsx")) {
+    if (!activeOnlineGaugeFit || !onlineGaugeAudit) return;
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(onlineGaugeAudit), "Gauge Bias Correction");
+    if (onlineGaugeMethod === "quantile") {
+      const points = activeOnlineGaugeFit.periods.flatMap(period => (period.mapping ?? []).map(point => ({
+        calendar_month: period.label, raw_depth_mm: point.rawMm, mapped_depth_mm: point.correctedMm,
+      })));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(points), "Quantile Mapping Knots");
+    }
+    if (onlineGaugeAnnual) {
+      const rows: Record<string, number | string | null>[] = onlineGaugeAnnual.rows.map(row => ({
+        calendar_year: row.year,
+        raw_depth_mm: row.rawMm,
+        corrected_depth_mm: row.correctedMm,
+        gauge_complete_year_mm: row.gaugeMm,
+        source_coverage_percent: row.coverage * 100,
+        complete_source_year: row.complete ? "Yes" : "No",
+      }));
+      rows.push({ calendar_year: "Mean of complete source years", raw_depth_mm: onlineGaugeAnnual.rawMeanMm, corrected_depth_mm: onlineGaugeAnnual.correctedMeanMm });
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Whole-Year Rainfall");
+    }
   }
 
   async function downloadOnlinePrecipitation() {
@@ -5523,7 +5574,7 @@ export default function App() {
           retrieval_service: onlineMetadata.retrievalService,
           retrieved_at_utc: onlineMetadata.retrievedAt,
           temporal_resolution: onlineMetadata.temporalResolution,
-          precipitation_mm_basis: activeOnlineGaugeFit ? "Station bias-corrected by calendar month" : "Raw online source",
+          precipitation_mm_basis: activeOnlineGaugeFit ? `Station bias-corrected using ${onlineGaugeMethodDetails.label}` : "Raw online source",
           units:
             onlineMetadata.temporalResolution === "hourly"
               ? "mm accumulated in each UTC hour"
@@ -5559,7 +5610,7 @@ export default function App() {
     );
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(onlinePrecipitationWorkbookRows()),
       onlineResolution === "hourly" ? "Hourly Precipitation" : "Daily Precipitation");
-    if (onlineGaugeAudit) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(onlineGaugeAudit), "Gauge Bias Correction");
+    appendOnlineGaugeAudit(wb, XLSX);
     XLSX.writeFile(
       wb,
       `${(spatialMode === "district" ? district : `${coordinateLat.toFixed(4)}-${coordinateLon.toFixed(4)}`).replaceAll(" ", "-")}-${onlineSource}-${onlineMetadata.temporalResolution}${activeOnlineGaugeFit ? "-gauge-corrected" : ""}-precipitation.xlsx`,
@@ -6045,7 +6096,7 @@ export default function App() {
     if (sourceTab === "online" && onlineReady) {
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(onlinePrecipitationWorkbookRows()),
         onlineResolution === "hourly" ? "Online Hourly Data" : "Online Daily Data");
-      if (onlineGaugeAudit) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(onlineGaugeAudit), "Gauge Bias Correction");
+      appendOnlineGaugeAudit(wb, XLSX);
     }
     if (sourceTab === "cmip6" && cmipDataReady)
       XLSX.utils.book_append_sheet(
@@ -7293,6 +7344,7 @@ export default function App() {
             }} gauge={onlineGauge} onUpload={uploadOnlineGauge} uploadMessage={onlineGaugeUploadMessage}
               latitude={stationLat} longitude={stationLon} onLatitude={setStationLat} onLongitude={setStationLon}
               busy={onlineBusy || onlineGaugeUploadBusy || sourceComparisonBusy} fit={onlineGaugeCalculation?.fit ?? null}
+              method={onlineGaugeMethod} onMethod={setOnlineGaugeMethod} annual={onlineGaugeAnnual}
               status={onlineGaugeStatus} hourly={onlineResolution === "hourly"} resultsReady={shown.length > 0} />
             <div className="live-extraction-card">
               <div>
@@ -9689,6 +9741,13 @@ export default function App() {
             method={activeFrequencyMethodLabel} sample={reportSample} status={reportResultStatus}
             condition={reportCondition} step={reportNextStep} durationBasis={reportDurationBasis} ensemble={reportIsEnsemble} />
 
+          {onlineGaugeAnnual && <div className="report-decision">
+            <h3>Whole-year rainfall depths</h3>
+            <p>{onlineGaugeAnnual.rawMeanMm === null || onlineGaugeAnnual.correctedMeanMm === null
+              ? "The active source record has no complete calendar year to compare."
+              : `Across ${onlineGaugeAnnual.rows.filter(row => row.complete).length} complete source years, mean annual depth is ${onlineGaugeAnnual.rawMeanMm.toFixed(2)} mm/year before correction and ${onlineGaugeAnnual.correctedMeanMm.toFixed(2)} mm/year after applying ${onlineGaugeMethodDetails.label}. The Whole-Year Rainfall workbook sheet gives the individual totals and source coverage.`}</p>
+          </div>}
+
           {spatialMapRecords.length>0 && <div className="report-decision"><h3>Average annual rainfall over the retrieved period</h3><p>{spatialAnnualRainfall.meanMm===null ? "No complete source-calendar years are available to estimate average annual rainfall." : `The mean annual district-series rainfall is ${spatialAnnualRainfall.meanMm.toFixed(2)} mm/year (${mmHrToInchHr(spatialAnnualRainfall.meanMm).toFixed(3)} inches/year), calculated as the sum of ${spatialAnnualRainfall.completeYears.length} complete annual totals divided by that number of years.`} Retrieved period: {spatialAnnualRainfall.start} to {spatialAnnualRainfall.end} UTC. Total available rainfall across that period is {spatialAnnualRainfall.totalMm.toFixed(2)} mm. {spatialAnnualRainfall.excludedYears.length?`Incomplete years excluded from the mean: ${spatialAnnualRainfall.excludedYears.join(', ')}. No missing rainfall was filled or scaled up.`:"All represented years are complete."} Calendar: {spatialAnnualRainfall.calendar}. {sourceTab==="cmip6"&&cmipQdmReady?"These statistics use the active district QDM-corrected daily series.":"These statistics use the active retrieved district series."} This is the mean of annual rainfall totals, not an annual-maximum or IDF intensity statistic.</p></div>}
         </section>
 
@@ -10017,13 +10076,17 @@ export default function App() {
           </p>
 
           {sourceTab === "online" && activeOnlineGaugeFit && onlineGauge && <div className="report-decision">
-            <h3>Monthly station rainfall calibration</h3>
+            <h3>{onlineGaugeMethod === "monthly" ? "Monthly station rainfall calibration" : onlineGaugeMethodDetails.label}</h3>
             <p>Gauge file {onlineGauge.fileName} at {coordinateLat.toFixed(5)}, {coordinateLon.toFixed(5)} (WGS 84).
-              The calibration uses {activeOnlineGaugeFit.matchedDays.toLocaleString()} paired days from {activeOnlineGaugeFit.firstDate} to {activeOnlineGaugeFit.lastDate}.</p>
-            <p>For each calendar month, the factor equals the paired gauge mean divided by the paired raw source mean. Means use daily depths in mm/day, pooling matching dates across the overlap years and including dry days.
-              {onlineResolution === "hourly" && " Hourly calibration uses complete UTC daily totals. The hour ending at midnight belongs to the preceding day."}</p>
-            <p>The Atlas applies each monthly factor to the corresponding {onlineResolution} depths before calculating annual maxima and fitting the IDF curves. Scaling targets the monthly mean, and bias in extreme rainfall can remain. The intervals are conditional on the estimated factors. <a href={STATION_SCALING_REFERENCE.url}>{STATION_SCALING_REFERENCE.label}</a></p>
-            <div className="report-table-wrap"><StationBiasFactorTable months={activeOnlineGaugeFit.months} /></div>
+              The calibration uses {activeOnlineGaugeFit.matchedDays.toLocaleString()} paired days from {activeOnlineGaugeFit.firstDate} to {activeOnlineGaugeFit.lastDate}.
+              {onlineGaugeMethod === "yearly" && ` Complete paired years: ${activeOnlineGaugeFit.completeYears.join(", ")}.`}</p>
+            <p>{onlineGaugeMethodDetails.description} <a href={onlineGaugeMethodDetails.referenceUrl}>{onlineGaugeMethodDetails.referenceLabel}</a></p>
+            <p><code>{onlineGaugeMethodDetails.equation}</code></p>
+            {onlineResolution === "hourly" && <p>Calibration uses complete UTC daily totals. The hour ending at midnight belongs to the preceding day.
+              {stationCorrectionUsesDailyTotals(onlineGaugeMethod) && ` The corrected day is redistributed in proportion to its original hourly depths. ${activeOnlineGaugeFit.excludedIntervals.toLocaleString()} intervals from incomplete days are excluded.`}</p>}
+            <p>The Atlas extracts annual maxima from the corrected series before fitting the IDF curves. Errors in extremes can remain. The frequency intervals are conditional on the fitted correction.</p>
+            {onlineGaugeMethod === "daily" ? <p>The Gauge Bias Correction sheet lists all {activeOnlineGaugeFit.periods.length} calendar-day windows and factors.</p>
+              : <div className="report-table-wrap"><StationBiasFactorTable fit={activeOnlineGaugeFit} /></div>}
           </div>}
 
           {sourceTab === "cmip6" && <div className="report-decision"><h3>Bias-correction spatial support</h3><p>Selected mode: {spatialMode === "district" ? `${district} district spatial series` : "point/grid-cell series"}. {activeCmipBiasAudit ? activeCmipBiasAudit.correctionOrder : "No matching historical spatial calibration has been completed for this selection."}</p>{activeCmipBiasAudit && <><p>Historical GCM: {activeCmipBiasAudit.historicalSpatialMethod}; {activeCmipBiasAudit.historicalGridCells} cells. Reference: {activeCmipBiasAudit.referenceSpatialMethod}; {activeCmipBiasAudit.referenceGridCells ?? "not applicable"} cells.</p><p>Boundary: {activeCmipBiasAudit.boundarySource ?? "point"} · {activeCmipBiasAudit.boundaryCode ?? "not applicable"} · {activeCmipBiasAudit.boundaryVersion ?? "not applicable"}. Common eligible years: {activeCmipBiasAudit.commonEligibleYears.join(", ")}. Model member: {activeCmipBiasAudit.member}.</p></>}<p>District QDM corrects the aggregated daily series, not every grid cell independently. {cmipDailyScaling ? `Sub-daily curves use daily duration scaling with α=${cmipScalingExponent} after daily bias correction.` : "Only 24-hour results are displayed."} ERA5 district reference sampling is approximate and does not establish gauge accuracy. Point gauge duration ratios are not applied to district-average rainfall.</p></div>}
