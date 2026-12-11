@@ -125,6 +125,30 @@ request mesh to nearest model cells and is explicitly approximate.
 No OpenAI API key is required. Provider requests use public data services and
 the imported files remain in the browser workflow.
 
+### Correct an online source against a rainfall gauge
+
+1. Open **Online source data** and select **Apply station bias correction**.
+2. Enter the gauge latitude and longitude in decimal degrees (WGS 84). Upload
+   daily station totals in millimetres as Excel or CSV, or use the daily record
+   already loaded under **Observed Excel data**. Align the daily accumulation
+   windows of the gauge and online source.
+3. Pick an online dataset and a retrieval period that overlaps the gauge dates.
+   Select **Retrieve at station & correct rainfall**. The Atlas retrieves the
+   selected source at the entered point.
+4. Review the factor and paired dates. The factor equals the sum of observed
+   depths divided by the sum of raw online depths over valid matching dates,
+   including dry days. Both totals must be positive. The Atlas multiplies every
+   retrieved depth by this factor before estimating annual maxima and fitting IDF
+   curves. For hourly sources, calibration uses complete UTC daily totals and the
+   correction applies to each hourly depth.
+5. Select **View corrected IDF curves** after fitting. **Download raw and corrected
+   rainfall** exports both series. The rainfall and IDF workbooks include a
+   **Gauge Bias Correction** sheet with the coordinates, overlap, totals and factor.
+
+The single factor aligns the paired rainfall totals and preserves the relative
+variation of the source depths. Daily source data support 24-hour estimates.
+Shorter durations still use the Atlas duration-scaling equation.
+
 ### Choose an online precipitation source with gauge validation and SHAP
 
 1. Upload daily gauge totals in millimetres. Align the gauge observation window

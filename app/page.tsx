@@ -3,6 +3,8 @@ import IdfChartDownload from "./components/idf-chart-download";
 import PrecipitationSourceComparison from "./components/precipitation-source-comparison";
 import WatershedOutletMap from "./components/watershed-outlet-map";
 import DistrictRainfallMap, { type DistrictRainfallSource } from "./components/district-rainfall-map";
+import OnlineGaugeCorrection from "./components/online-gauge-correction";
+import { fitStationBiasCorrection, scaleStationRainfall, type StationRainfall } from "../lib/online-gauge-correction";
 import { annualRainfallSummary } from "../lib/annual-rainfall";
 import { parseDailyGridCsv } from "../lib/online-grid-precipitation";
 import SpatialPrecipitationMap from "./components/spatial-precipitation-map";
@@ -3144,6 +3146,10 @@ export default function App() {
     [onlineHourlyRaw, setOnlineHourlyRaw] = useState<HourlyRecord[]>([]),
     [onlineMetadata, setOnlineMetadata] =
       useState<OnlineExtractionMetadata | null>(null),
+    [onlineGaugeEnabled, setOnlineGaugeEnabled] = useState(false),
+    [onlineGaugeFile, setOnlineGaugeFile] = useState<StationRainfall | null>(null),
+    [onlineGaugeUploadBusy, setOnlineGaugeUploadBusy] = useState(false),
+    [onlineGaugeUploadMessage, setOnlineGaugeUploadMessage] = useState(""),
     [onlineBusy, setOnlineBusy] = useState(false),
     [sourceComparisonBusy, setSourceComparisonBusy] = useState(false),
     [onlineProgress, setOnlineProgress] = useState(0),
@@ -3328,36 +3334,85 @@ export default function App() {
     onlineRequestedStart,
     onlineRequestedEnd,
   ].join("|");
-  const onlineReady =
+  const onlineProviderReady =
     (onlineResolution === "daily" ? onlineRaw.length : onlineHourlyRaw.length) >
       0 && onlineExtractionKey === currentOnlineSelectionKey;
   const onlineFiltered = useMemo(
     () =>
-      onlineReady
+      onlineProviderReady
         ? onlineRaw.filter(
             (r) =>
               r.date >= onlineRequestedStart && r.date <= onlineRequestedEnd,
           )
         : [],
-    [onlineReady, onlineRaw, onlineRequestedStart, onlineRequestedEnd],
+    [onlineProviderReady, onlineRaw, onlineRequestedStart, onlineRequestedEnd],
   );
   const onlineHourlyFiltered = useMemo(
     () =>
-      onlineReady
+      onlineProviderReady
         ? onlineHourlyRaw.filter(
             (r) =>
               r.timestamp.slice(0, 10) >= onlineRequestedStart &&
               r.timestamp.slice(0, 10) <= onlineRequestedEnd,
           )
         : [],
-    [onlineReady, onlineHourlyRaw, onlineRequestedStart, onlineRequestedEnd],
+    [onlineProviderReady, onlineHourlyRaw, onlineRequestedStart, onlineRequestedEnd],
   );
-  const onlineDailyQc = useMemo(() => assess(onlineFiltered), [onlineFiltered]),
-    onlineHourlyQc = useMemo(
-      () => assessHourly(onlineHourlyFiltered),
-      [onlineHourlyFiltered],
-    ),
-    onlineQc = onlineResolution === "hourly" ? onlineHourlyQc : onlineDailyQc;
+  const providerDailyQc = useMemo(() => assess(onlineFiltered), [onlineFiltered]);
+  const providerHourlyQc = useMemo(() => assessHourly(onlineHourlyFiltered), [onlineHourlyFiltered]);
+  const onlineGauge = useMemo(() => {
+    if (onlineGaugeFile) return onlineGaugeFile;
+    if (!raw.length) return null;
+    const { records } = assess(raw);
+    return records.length ? { records, fileName: dailyUploadAudit?.fileName ?? "Observed daily station record" } : null;
+  }, [onlineGaugeFile, raw, dailyUploadAudit]);
+  const providerAtGauge = onlineProviderReady && coordinateValid && onlineMetadata?.extractionMode === "point"
+    && onlineMetadata.requestedLatitude === coordinateLat && onlineMetadata.requestedLongitude === coordinateLon;
+  const onlineGaugeFit = useMemo(() => {
+    if (!onlineGaugeEnabled || !onlineGauge || !providerAtGauge) return null;
+    const onlineDaily = onlineResolution === "hourly"
+      ? hourlyToDailyTotals(providerHourlyQc.records, true) : providerDailyQc.records;
+    return fitStationBiasCorrection(onlineGauge.records, onlineDaily);
+  }, [onlineGaugeEnabled, onlineGauge, providerAtGauge, onlineResolution, providerHourlyQc.records, providerDailyQc.records]);
+  const correctedOnlineRecords = useMemo(() => {
+    if (onlineGaugeFit?.status !== "ready") return null;
+    const daily = scaleStationRainfall(providerDailyQc.records, onlineGaugeFit.factor);
+    const hourly = scaleStationRainfall(providerHourlyQc.records, onlineGaugeFit.factor);
+    return daily && hourly ? { daily, hourly } : null;
+  }, [onlineGaugeFit, providerDailyQc.records, providerHourlyQc.records]);
+  const activeOnlineGaugeFit = correctedOnlineRecords && onlineGaugeFit?.status === "ready" ? onlineGaugeFit : null;
+  const onlineReady = onlineProviderReady && (!onlineGaugeEnabled || activeOnlineGaugeFit !== null);
+  const onlineDailyQc = useMemo(() => onlineGaugeEnabled
+    ? correctedOnlineRecords ? { ...providerDailyQc, records: correctedOnlineRecords.daily } : assess([])
+    : providerDailyQc, [onlineGaugeEnabled, correctedOnlineRecords, providerDailyQc]);
+  const onlineHourlyQc = useMemo(() => onlineGaugeEnabled
+    ? correctedOnlineRecords ? { ...providerHourlyQc, records: correctedOnlineRecords.hourly } : assessHourly([])
+    : providerHourlyQc, [onlineGaugeEnabled, correctedOnlineRecords, providerHourlyQc]);
+  const onlineQc = onlineResolution === "hourly" ? onlineHourlyQc : onlineDailyQc;
+  const onlineGaugeStatus = !onlineGauge
+    ? "Upload daily station rainfall or use the daily gauge record already loaded in Observed Excel data."
+    : !coordinateValid ? "Enter the latitude and longitude of the gauge."
+    : !providerAtGauge ? "Select an overlapping period and retrieve the source at these gauge coordinates."
+    : onlineGaugeFit?.status === "unavailable" ? onlineGaugeFit.reason
+    : !correctedOnlineRecords ? "The scaled depths exceed the supported numeric range. Check the station rainfall units and overlap."
+    : "";
+  const onlineGaugeAudit = activeOnlineGaugeFit && onlineGauge && onlineMetadata ? {
+    method: "Single-factor precipitation linear scaling",
+    gauge_file: onlineGauge.fileName,
+    station_latitude_wgs84: coordinateLat,
+    station_longitude_wgs84: coordinateLon,
+    returned_source_latitude: onlineMetadata.returnedLatitude,
+    returned_source_longitude: onlineMetadata.returnedLongitude,
+    matched_days: activeOnlineGaugeFit.matchedDays,
+    first_matched_date: activeOnlineGaugeFit.firstDate,
+    last_matched_date: activeOnlineGaugeFit.lastDate,
+    gauge_total_mm: activeOnlineGaugeFit.gaugeTotalMm,
+    raw_online_total_mm: activeOnlineGaugeFit.sourceTotalMm,
+    factor: activeOnlineGaugeFit.factor,
+    equation: "corrected depth = raw online depth × (matched gauge total / matched raw online total)",
+    calibration_basis: onlineResolution === "hourly" ? "Matched complete UTC days from interval-ending hours" : "Matched daily date labels",
+  } : null;
+  const onlineRainfallLabel = `${onlineMetadata?.dataset ?? SOURCE_META[onlineSource].label}${activeOnlineGaugeFit ? " · gauge bias-corrected" : ""}`;
   const onlinePlotRecords = useMemo<PrecipitationPlotRecord[]>(
       () =>
         onlineResolution === "hourly"
@@ -3848,8 +3903,8 @@ export default function App() {
               : `Uploaded GCM precipitation · ${cmipModel} · ${CMIP6_SCENARIOS[cmipScenario].label} · ${cmipPeriod}`
             : `NASA NEX-GDDP-CMIP6 · ${cmipModel} · ${CMIP6_SCENARIOS[cmipScenario].label} · not retrieved`
           : onlineReady && onlineMetadata
-            ? `${onlineMetadata.dataset} · ${onlineMetadata.temporalResolution} · ${spatialMode === "district" ? `district polygon · ${district}` : `point · ${coordinateValid ? `${coordinateLat.toFixed(5)}, ${coordinateLon.toFixed(5)}` : "coordinates required"}`}`
-            : `${SOURCE_META[onlineSource].label} · ${onlineResolution} series not retrieved`,
+            ? `${onlineRainfallLabel} · ${onlineMetadata.temporalResolution} · ${spatialMode === "district" ? `district polygon · ${district}` : `point · ${coordinateValid ? `${coordinateLat.toFixed(5)}, ${coordinateLon.toFixed(5)}` : "coordinates required"}`}`
+            : `${SOURCE_META[onlineSource].label} · ${onlineGaugeEnabled ? "station correction pending" : `${onlineResolution} series not retrieved`}`,
     selected24h = shown.filter((r) => r.durationMinutes === 1440),
     selected10 = selected24h.find((r) => r.returnPeriodYears === 10),
     selected100 = selected24h.find((r) => r.returnPeriodYears === 100),
@@ -3916,7 +3971,7 @@ export default function App() {
             ? `QDM-corrected GCM ${modelTab} IDF · ${cmipReferenceLabel} reference · ${cmipMetadata?.member ?? "member not reported"}`
             : `Raw GCM-derived ${modelTab} IDF · bias correction pending · ${cmipMetadata?.member ?? "member not reported"}`
       : sourceTab === "online" && !onlineReady
-        ? "Online precipitation not yet retrieved for the active selection"
+        ? onlineGaugeEnabled ? onlineGaugeStatus : "Online precipitation not yet retrieved for the active selection"
         : modelTab === "nonstationary"
           ? activeNonstationaryStatus !== "Fitted"
             ? "Nonstationary model not estimable — at least 20 eligible maxima required"
@@ -4296,6 +4351,10 @@ export default function App() {
   }
   async function extractOnlinePrecipitation() {
     if (sourceComparisonBusy) return;
+    if (onlineGaugeEnabled && (!onlineGauge || spatialMode !== "point" || !coordinateValid)) {
+      setOnlineMessage("Load daily gauge rainfall and enter the station coordinates before retrieving corrected rainfall.");
+      return;
+    }
     if (
       !Object.hasOwn(LIVE_SOURCE_CONFIG, onlineSource)
     ) {
@@ -4396,7 +4455,7 @@ export default function App() {
       );
       setShowOnlinePrecipitationPlot(true);
       setOnlineMessage(
-        `Retrieved ${response.metadata.acceptedRecords.toLocaleString()} ${response.metadata.temporalResolution} values from ${response.metadata.returnedStart} to ${response.metadata.returnedEnd}. Quality control, duration-specific annual maxima and distribution fitting now use this provider series. The precipitation time-series plot is ready below.`,
+        `Retrieved ${response.metadata.acceptedRecords.toLocaleString()} ${response.metadata.temporalResolution} values from ${response.metadata.returnedStart} to ${response.metadata.returnedEnd}. ${onlineGaugeEnabled ? "See the matched dates and correction factor in the station panel." : "Quality control, duration-specific annual maxima and distribution fitting now use this provider series. The precipitation time-series plot is ready below."}`,
       );
     } catch (error) {
       setOnlineRaw([]);
@@ -4422,6 +4481,21 @@ export default function App() {
   async function readObservedFile(file: File, preferredResolution?: "daily" | "hourly") {
     const XLSX = await import("xlsx");
     return readObservedWorkbook(XLSX, await file.arrayBuffer(), { preferredResolution });
+  }
+  async function uploadOnlineGauge(file: File) {
+    setOnlineGaugeUploadBusy(true);
+    setOnlineGaugeUploadMessage("");
+    try {
+      const parsed = await readObservedFile(file, "daily");
+      if (parsed.resolution !== "daily") throw new Error("Upload daily station rainfall in millimetres for this correction.");
+      const { records } = assess(parsed.dailyRecords);
+      if (!records.length) throw new Error("The file contains no usable daily rainfall totals.");
+      setOnlineGaugeFile({ records, fileName: file.name });
+    } catch (error) {
+      setOnlineGaugeUploadMessage(error instanceof Error ? error.message : "The daily gauge file could not be read.");
+    } finally {
+      setOnlineGaugeUploadBusy(false);
+    }
   }
   async function uploadSourceRankingGauge(file: File) {
     const parsed = await readObservedFile(file, "daily");
@@ -5426,6 +5500,21 @@ export default function App() {
       `${name.replaceAll(" ", "-") || "observed-gauge"}-${observedResolution}-precipitation.xlsx`,
     );
   }
+  function onlinePrecipitationWorkbookRows(): Record<string, string | number>[] {
+    if (onlineResolution === "hourly") return onlineHourlyQc.records.map((row, index) => ({
+      timestamp_utc: row.timestamp,
+      precipitation_mm: row.precipitationMm,
+      ...(activeOnlineGaugeFit ? { raw_precipitation_mm: providerHourlyQc.records[index].precipitationMm } : {}),
+      qc_state: row.qc,
+    }));
+    return onlineDailyQc.records.map((row, index) => ({
+      date: row.date,
+      precipitation_mm: row.precipitationMm,
+      ...(activeOnlineGaugeFit ? { raw_precipitation_mm: providerDailyQc.records[index].precipitationMm } : {}),
+      qc_state: row.qc,
+    }));
+  }
+
   async function downloadOnlinePrecipitation() {
     if (!onlineReady || !onlineMetadata || !onlineQc.records.length) return;
     const XLSX = await import("xlsx"),
@@ -5454,6 +5543,7 @@ export default function App() {
           retrieval_service: onlineMetadata.retrievalService,
           retrieved_at_utc: onlineMetadata.retrievedAt,
           temporal_resolution: onlineMetadata.temporalResolution,
+          precipitation_mm_basis: activeOnlineGaugeFit ? "Station bias-corrected" : "Raw online source",
           units:
             onlineMetadata.temporalResolution === "hourly"
               ? "mm accumulated in each UTC hour"
@@ -5487,33 +5577,12 @@ export default function App() {
       ]),
       "Metadata",
     );
-    if (onlineMetadata.temporalResolution === "hourly")
-      XLSX.utils.book_append_sheet(
-        wb,
-        XLSX.utils.json_to_sheet(
-          onlineHourlyQc.records.map((record) => ({
-            timestamp_utc: record.timestamp,
-            precipitation_mm: record.precipitationMm,
-            qc_state: record.qc,
-          })),
-        ),
-        "Hourly Precipitation",
-      );
-    else
-      XLSX.utils.book_append_sheet(
-        wb,
-        XLSX.utils.json_to_sheet(
-          onlineDailyQc.records.map((record) => ({
-            date: record.date,
-            precipitation_mm: record.precipitationMm,
-            qc_state: record.qc,
-          })),
-        ),
-        "Daily Precipitation",
-      );
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(onlinePrecipitationWorkbookRows()),
+      onlineResolution === "hourly" ? "Hourly Precipitation" : "Daily Precipitation");
+    if (onlineGaugeAudit) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([onlineGaugeAudit]), "Gauge Bias Correction");
     XLSX.writeFile(
       wb,
-      `${(spatialMode === "district" ? district : `${coordinateLat.toFixed(4)}-${coordinateLon.toFixed(4)}`).replaceAll(" ", "-")}-${onlineSource}-${onlineMetadata.temporalResolution}-precipitation.xlsx`,
+      `${(spatialMode === "district" ? district : `${coordinateLat.toFixed(4)}-${coordinateLon.toFixed(4)}`).replaceAll(" ", "-")}-${onlineSource}-${onlineMetadata.temporalResolution}${activeOnlineGaugeFit ? "-gauge-corrected" : ""}-precipitation.xlsx`,
     );
   }
   async function downloadCmipPrecipitation() {
@@ -5788,8 +5857,8 @@ export default function App() {
         ? `User-supplied observed ${observedResolution} precipitation`
         : sourceTab === "online"
           ? onlineReady
-            ? `Live online ${onlineResolution} precipitation extraction`
-            : "Online precipitation not retrieved"
+            ? `Live online ${onlineResolution} precipitation · ${activeOnlineGaugeFit ? "station bias-corrected" : "provider depths"}`
+            : onlineGaugeEnabled ? "Station correction pending" : "Online precipitation not retrieved"
           : cmipDataReady
             ? "Retrieved NASA NEX-GDDP-CMIP6 daily precipitation"
             : cmipImportedReady
@@ -5994,30 +6063,9 @@ export default function App() {
         );
     }
     if (sourceTab === "online" && onlineReady) {
-      if (onlineResolution === "hourly")
-        XLSX.utils.book_append_sheet(
-          wb,
-          XLSX.utils.json_to_sheet(
-            onlineHourlyQc.records.map((record) => ({
-              timestamp_utc: record.timestamp,
-              precipitation_mm: record.precipitationMm,
-              qc_state: record.qc,
-            })),
-          ),
-          "Online Hourly Data",
-        );
-      else
-        XLSX.utils.book_append_sheet(
-          wb,
-          XLSX.utils.json_to_sheet(
-            onlineDailyQc.records.map((record) => ({
-              date: record.date,
-              precipitation_mm: record.precipitationMm,
-              qc_state: record.qc,
-            })),
-          ),
-          "Online Daily Data",
-        );
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(onlinePrecipitationWorkbookRows()),
+        onlineResolution === "hourly" ? "Online Hourly Data" : "Online Daily Data");
+      if (onlineGaugeAudit) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([onlineGaugeAudit]), "Gauge Bias Correction");
     }
     if (sourceTab === "cmip6" && cmipDataReady)
       XLSX.utils.book_append_sheet(
@@ -6717,6 +6765,7 @@ export default function App() {
               return { records };
             }}
             onUseSource={(source, point, uploaded) => {
+              setOnlineGaugeEnabled(false);
               setOnlineSource(source);
               setOnlineResolution("daily");
               const lastDate = onlineSourceLastDate(source);
@@ -6840,6 +6889,7 @@ export default function App() {
             className={sourceTab === "online" ? "active" : ""}
             onClick={() => {
               setSourceTab("online");
+              if (onlineGaugeEnabled) setSpatialMode("point");
               if (modelTab === "nonstationary") setMethod("gev");
             }}
           >
@@ -7257,6 +7307,13 @@ export default function App() {
                 </small>
               </label>
             </div>
+            <OnlineGaugeCorrection enabled={onlineGaugeEnabled} onEnable={enabled => {
+              setOnlineGaugeEnabled(enabled);
+              if (enabled) setSpatialMode("point");
+            }} gauge={onlineGauge} onUpload={uploadOnlineGauge} uploadMessage={onlineGaugeUploadMessage}
+              latitude={stationLat} longitude={stationLon} onLatitude={setStationLat} onLongitude={setStationLon}
+              busy={onlineBusy || onlineGaugeUploadBusy || sourceComparisonBusy} fit={activeOnlineGaugeFit}
+              status={onlineGaugeStatus} hourly={onlineResolution === "hourly"} resultsReady={shown.length > 0} />
             <div className="live-extraction-card">
               <div>
                 <span>Direct source retrieval</span>
@@ -7283,8 +7340,9 @@ export default function App() {
                 className="primary-extract"
                 onClick={extractOnlinePrecipitation}
                 disabled={
-                  onlineBusy || sourceComparisonBusy ||
+                  onlineBusy || sourceComparisonBusy || onlineGaugeUploadBusy ||
                   onlineSource === "era5land" ||
+                  (onlineGaugeEnabled && (!onlineGauge || spatialMode !== "point")) ||
                   (isDailyGridSource(onlineSource) && spatialMode !== "point") ||
                   (spatialMode === "point" && !coordinateValid) ||
                   (spatialMode === "district" && !matchedBoundaryFeature)
@@ -7292,7 +7350,9 @@ export default function App() {
               >
                 {onlineBusy
                   ? `Retrieving… ${onlineProgress}%`
-                  : onlineReady
+                  : onlineGaugeEnabled
+                    ? "Retrieve at station & correct rainfall"
+                    : onlineReady
                     ? "Retrieve updated source data"
                     : "Retrieve directly from source"}
               </button>
@@ -7303,9 +7363,10 @@ export default function App() {
               <div>
                 <strong>
                   {onlineReady
-                    ? "Retrieved source data ready"
+                    ? activeOnlineGaugeFit ? "Station-corrected rainfall ready" : "Retrieved source data ready"
                     : onlineBusy
                       ? "Provider processing"
+                      : onlineProviderReady ? "Provider data retrieved · station correction pending"
                       : "Select options, then retrieve from source"}
                 </strong>
                 <span>{onlineMessage}</span>
@@ -7332,7 +7393,7 @@ export default function App() {
                 )}
               </div>
               {onlineBusy && <progress max="100" value={onlineProgress} />}{" "}
-              {onlineReady && onlineMetadata && (
+              {onlineProviderReady && onlineMetadata && (
                 <dl>
                   <div>
                     <dt>Dataset</dt>
@@ -7361,10 +7422,10 @@ export default function App() {
                     <dt>Accepted intervals</dt>
                     <dd>{onlineMetadata.acceptedRecords.toLocaleString()}</dd>
                   </div>
-                  <div>
+                  {onlineReady && <div>
                     <dt>Eligible years</dt>
                     <dd>{onlineStationarity.n}</dd>
-                  </div>
+                  </div>}
                   <div>
                     <dt>Spatial method</dt>
                     <dd>{onlineMetadata.spatialMethod}</dd>
@@ -7396,7 +7457,7 @@ export default function App() {
                   onClick={downloadOnlinePrecipitation}
                   disabled={!onlineReady}
                 >
-                  Download retrieved precipitation
+                  {activeOnlineGaugeFit ? "Download raw and corrected rainfall" : "Download retrieved precipitation"}
                 </button>
                 <button
                   onClick={() =>
@@ -7429,7 +7490,7 @@ export default function App() {
                 >
                   <div className="precipitation-plot-head">
                     <div>
-                      <span>Retrieved provider record</span>
+                      <span>{activeOnlineGaugeFit ? "Gauge bias-corrected record" : "Retrieved provider record"}</span>
                       <h3>Precipitation through time</h3>
                       <p>
                         Plot the accepted source values at their native
@@ -7470,7 +7531,7 @@ export default function App() {
                     records={onlinePlotRecords}
                     resolution={onlineMetadata.temporalResolution}
                     interval={onlinePlotInterval}
-                    dataset={onlineMetadata.dataset}
+                    dataset={onlineRainfallLabel}
                     location={onlinePlotLocation}
                   />
                 </section>
@@ -7994,14 +8055,14 @@ export default function App() {
             <button
               className={spatialMode === "district" ? "active" : ""}
               onClick={() => { setSpatialMode("district"); if (cmipBiasReference === "gauge") setCmipBiasReference("era5"); }}
-              disabled={manualObservedLoaded || onlineBusy || cmipBusy}
-              aria-disabled={manualObservedLoaded}
+              disabled={manualObservedLoaded || onlineBusy || cmipBusy || (sourceTab === "online" && onlineGaugeEnabled)}
+              aria-disabled={manualObservedLoaded || (sourceTab === "online" && onlineGaugeEnabled)}
             >
               <strong>District spatial series</strong>
               <span>
                 {manualObservedLoaded
                   ? "Disabled for uploaded observations"
-                  : `Use the verified ${district} polygon`}
+                  : sourceTab === "online" && onlineGaugeEnabled ? "Station correction uses the gauge point" : `Use the verified ${district} polygon`}
               </span>
             </button>
             <button
@@ -8017,7 +8078,7 @@ export default function App() {
               </span>
             </button>
           </div>
-          {spatialMode === "point" && (
+          {spatialMode === "point" && !(sourceTab === "online" && onlineGaugeEnabled) && (
             <div className="coordinate-entry">
               <label>
                 Latitude
@@ -9981,6 +10042,16 @@ export default function App() {
             Equation definitions are reproduced in Appendix A.
           </p>
 
+          {sourceTab === "online" && activeOnlineGaugeFit && onlineGaugeAudit && <div className="report-decision">
+            <h3>Station-based rainfall calibration</h3>
+            <p>Gauge file {onlineGaugeAudit.gauge_file} at {coordinateLat.toFixed(5)}, {coordinateLon.toFixed(5)} (WGS 84).
+              The calibration uses {activeOnlineGaugeFit.matchedDays.toLocaleString()} paired days from {activeOnlineGaugeFit.firstDate} to {activeOnlineGaugeFit.lastDate}.</p>
+            <p><strong>Correction factor {activeOnlineGaugeFit.factor.toPrecision(8)}×.</strong>{" "}
+              The paired station total of {activeOnlineGaugeFit.gaugeTotalMm.toFixed(2)} mm is divided by the paired raw source total of {activeOnlineGaugeFit.sourceTotalMm.toFixed(2)} mm.
+              {onlineResolution === "hourly" && " The online side uses complete UTC daily totals from the interval-ending hourly depths."}</p>
+            <p>The Atlas multiplies every retrieved native {onlineResolution} depth by the factor before calculating annual maxima and fitting the IDF curves. The intervals describe frequency fitting uncertainty conditional on this factor.</p>
+          </div>}
+
           {sourceTab === "cmip6" && <div className="report-decision"><h3>Bias-correction spatial support</h3><p>Selected mode: {spatialMode === "district" ? `${district} district spatial series` : "point/grid-cell series"}. {activeCmipBiasAudit ? activeCmipBiasAudit.correctionOrder : "No matching historical spatial calibration has been completed for this selection."}</p>{activeCmipBiasAudit && <><p>Historical GCM: {activeCmipBiasAudit.historicalSpatialMethod}; {activeCmipBiasAudit.historicalGridCells} cells. Reference: {activeCmipBiasAudit.referenceSpatialMethod}; {activeCmipBiasAudit.referenceGridCells ?? "not applicable"} cells.</p><p>Boundary: {activeCmipBiasAudit.boundarySource ?? "point"} · {activeCmipBiasAudit.boundaryCode ?? "not applicable"} · {activeCmipBiasAudit.boundaryVersion ?? "not applicable"}. Common eligible years: {activeCmipBiasAudit.commonEligibleYears.join(", ")}. Model member: {activeCmipBiasAudit.member}.</p></>}<p>District QDM corrects the aggregated daily series, not every grid cell independently. {cmipDailyScaling ? `Sub-daily curves use daily duration scaling with α=${cmipScalingExponent} after daily bias correction.` : "Only 24-hour results are displayed."} ERA5 district reference sampling is approximate and does not establish gauge accuracy. Point gauge duration ratios are not applied to district-average rainfall.</p></div>}
           <ReportSteps imported={sourceTab === "cmip6" && cmipImportedReady} hourly={activeNativeHourly && modelTab === "stationary"} source={sourceLabel} durationBasis={reportDurationBasis} cmip={sourceTab === "cmip6"} />
           <div className="method-flow">
@@ -10496,9 +10567,9 @@ export default function App() {
                   : `The fitted values use the retrieved NASA NEX-GDDP-CMIP6 daily precipitation for ${cmipModel}, ${CMIP6_SCENARIOS[cmipScenario].label}, ${cmipMetadata?.member ?? "member not reported"} and ${cmipPeriod}. Bias correction has not yet been applied; retrieve the historical GCM and selected reference before design use.`
                 : `NASA NEX-GDDP-CMIP6 is selected for ${cmipModel}, ${CMIP6_SCENARIOS[cmipScenario].label} and ${cmipPeriod}, but no daily precipitation has been retrieved or fitted.`
                 : onlineReady && onlineResolution === "hourly"
-                  ? `The rolling 1-, 2-, 3-, 6-, 12- and 24-hour frequency estimates are fitted independently to native hourly ${onlineMetadata?.dataset} values. The 5- to 30-minute values use P(t)=P(1h)(t/1h)^${exponent.toFixed(2)} and remain derived.`
+                  ? `The rolling 1-, 2-, 3-, 6-, 12- and 24-hour frequency estimates are fitted from the native hourly series (${onlineRainfallLabel}). The 5- to 30-minute values use P(t)=P(1h)(t/1h)^${exponent.toFixed(2)} and remain derived.`
                   : onlineReady
-                    ? `The 24-hour frequency estimates are fitted to the retrieved ${onlineMetadata?.dataset} daily series. Durations below 24 hours use P(t)=P(24h)(t/24h)^${exponent.toFixed(2)} and are derived estimates, not provider-observed sub-daily extremes.`
+                    ? `The 24-hour frequency estimates are fitted to the daily series (${onlineRainfallLabel}). Durations below 24 hours use the derived equation P(t)=P(24h)(t/24h)^${exponent.toFixed(2)}.`
                     : "No online IDF values are displayed until the provider series is retrieved."}
           </p>
         </section>
