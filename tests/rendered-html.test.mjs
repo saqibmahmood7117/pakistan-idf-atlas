@@ -106,7 +106,7 @@ test("bias-corrected CMIP6 result workbooks import model-specific 24-hour curves
 });
 
 test("live-source dates are independent from uploaded-observation filters", async () => {
-  const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const source = await readFile(new URL("../app/analysis-workspace.tsx", import.meta.url), "utf8");
   assert.match(source, /\[onlineStart, setOnlineStart\]/);
   assert.match(source, /\[onlineEnd, setOnlineEnd\]/);
   assert.match(source, /onlineRequestedStart\s*=\s*onlineStart/);
@@ -164,7 +164,7 @@ test("Windows Selenium automation kit performs analysis QA", async () => {
 });
 
 test("CMIP6 workflow offers an explicit ERA5 bias-correction fallback", async () => {
-  const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const source = await readFile(new URL("../app/analysis-workspace.tsx", import.meta.url), "utf8");
   assert.match(source, /Automatic · gauge first, ERA5 if unavailable/);
   assert.match(source, /Observed gauge only/);
   assert.match(source, /ERA5 reanalysis/);
@@ -177,7 +177,7 @@ test("CMIP6 workflow offers an explicit ERA5 bias-correction fallback", async ()
 });
 
 test("CMIP6 daily QDM correction feeds the active future fit and is exported transparently", async () => {
-  const source = await readFile("app/page.tsx", "utf8");
+  const source = await readFile("app/analysis-workspace.tsx", "utf8");
   assert.match(source, /cmipFutureUncorrectedRows = modelTab === "nonstationary"/);
   assert.match(source, /monthlyMultiplicativeQdm\(/);
   assert.match(source, /Daily QDM Corrected/);
@@ -188,16 +188,38 @@ test("CMIP6 daily QDM correction feeds the active future fit and is exported tra
   assert.match(source, /Stored models are isolated by coordinates, SSP/);
 });
 
-const developmentPreviewMeta =
-  /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
+test("renders distinct pages and links across the Atlas website", async () => {
+  const { default: worker } = await import("../dist/server/index.js");
+  const env = { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } };
+  const ctx = { waitUntil() {}, passThroughOnException() {} };
+  async function page(path, status = 200) {
+    const response = await worker.fetch(new Request(`http://localhost${path}`, { headers: { accept: "text/html" } }), env, ctx);
+    assert.equal(response.status, status, path);
+    return response.text();
+  }
+  const home = await page("/");
+  assert.match(home, /<title>Pakistan IDF Atlas<\/title>/);
+  assert.match(home, /Rainfall frequency analysis for Pakistan/);
+  assert.match(home, /href="\/analysis"/);
+  assert.match(home, /aria-current="page"[^>]*href="\/"|href="\/"[^>]*aria-current="page"/);
+  assert.doesNotMatch(home, /id="report"/);
+  const ranking = await page("/source-ranking");
+  assert.match(ranking, /<title>Source ranking \| Pakistan IDF Atlas<\/title>/);
+  assert.match(ranking, /Precipitation source ranking/);
+  assert.doesNotMatch(ranking, /id="idf-results"/);
+  const guide = await page("/guide");
+  assert.match(guide, /Guide and downloads/);
+  assert.match(guide, /href="\/downloads\/Pakistan-IDF-Atlas-User-Manual\.pdf"/);
+  assert.match(await page("/missing-atlas-page", 404), /Page not found/);
+});
 
-test("renders development preview metadata", async () => {
+test("renders the report and controls on the IDF analysis route", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
 
   const response = await worker.fetch(
-    new Request("http://localhost/", {
+    new Request("http://localhost/analysis", {
       headers: { accept: "text/html" },
     }),
     {
@@ -217,7 +239,7 @@ test("renders development preview metadata", async () => {
     /^text\/html\b/i,
   );
   const html = await response.text();
-  assert.match(html, developmentPreviewMeta);
+  assert.match(html, /<title>IDF analysis \| Pakistan IDF Atlas<\/title>/);
   assert.match(html, /Professional technical report/);
   assert.match(html, /Executive summary/);
   assert.match(html, /What the assessment tells you/);
@@ -246,7 +268,7 @@ test("renders development preview metadata", async () => {
   assert.match(html, /Appendix B/);
   assert.match(html, /Download Word report/);
 
-  const source = `${await readFile(new URL("../app/page.tsx", import.meta.url), "utf8")}${await readFile(new URL("../lib/idf-data.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/district-boundaries.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/observed-idf.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/observed-workbook.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/covariate-workbook.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/online-covariates.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/online-precipitation.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/cmip6-online.ts", import.meta.url), "utf8")}${await readFile(new URL("../app/api/online-covariates/route.ts", import.meta.url), "utf8")}${await readFile(new URL("../app/api/online-precipitation/route.ts", import.meta.url), "utf8")}${await readFile(new URL("../app/api/cmip6-precipitation/route.ts", import.meta.url), "utf8")}`;
+  const source = `${await readFile(new URL("../app/analysis-workspace.tsx", import.meta.url), "utf8")}${await readFile(new URL("../lib/idf-data.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/district-boundaries.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/observed-idf.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/observed-workbook.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/covariate-workbook.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/online-covariates.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/online-precipitation.ts", import.meta.url), "utf8")}${await readFile(new URL("../lib/cmip6-online.ts", import.meta.url), "utf8")}${await readFile(new URL("../app/api/online-covariates/route.ts", import.meta.url), "utf8")}${await readFile(new URL("../app/api/online-precipitation/route.ts", import.meta.url), "utf8")}${await readFile(new URL("../app/api/cmip6-precipitation/route.ts", import.meta.url), "utf8")}`;
   assert.match(source, /NASA NEX-GDDP-CMIP6/);
   assert.match(source, /SSP5-8.5/);
   assert.match(source, /2081–2100/);
@@ -311,7 +333,7 @@ test("renders development preview metadata", async () => {
   assert.match(source, /uploadObservedWorkbook/);
   assert.match(source, /parseObservedWorkbook/);
   assert.match(source, /for\(const sheetName of workbook\.SheetNames\)/);
-  assert.match(source, /Year \+ Month \+ Day \+ Hour/);
+  assert.match(source, /Year\/Month\/Day\/Hour\/Minute/);
   assert.match(source, /no timezone shift/);
   assert.match(source, /Recovered.*consecutive hourly timestamps/);
   assert.doesNotMatch(source, /wb\.Sheets\[wb\.SheetNames\[0\]\]/);
@@ -323,7 +345,7 @@ test("renders development preview metadata", async () => {
   assert.match(source, /Custom evaluation year/);
   assert.match(source, /ȳ = Σ eligible annual-maxima years \/ n/);
   assert.match(source, /calculateReferenceYear/);
-  assert.match(source, /μ\(x\)=μ₀\+μ₁/);
+  assert.match(source, /μ\(y\)=μ₀\+μ₁\(y−ȳ\)/);
   assert.match(source, /Copernicus Climate Change Service/);
   assert.match(source, /NASA GPM/);
   assert.match(source, /UCSB Climate Hazards Center/);
@@ -359,7 +381,7 @@ test("renders development preview metadata", async () => {
   assert.match(source, /payload\.source === "temperature"/);
   assert.match(source, /shared ERA5 route is temporarily throttled/i);
   assert.match(source, /temperature_2m_max,temperature_2m_min/);
-  assert.match(source, /direct browser fallback after shared-server throttle/);
+  assert.match(source, /Continuing the same temperature extraction directly through this browser/);
   assert.match(source, /rolling 1-, 2-, 3-, 6-, 12- and 24-hour annual maxima/);
   assert.match(source, /CHIRPS is a daily product and has no hourly series/);
   assert.match(source, /Native 30-minute IMERG requires authenticated NASA archive access/);
@@ -375,8 +397,8 @@ test("renders development preview metadata", async () => {
   assert.match(source, /current < nextFirstDate/);
   assert.match(source, /provider-computed daily means/);
   assert.match(source, /era5DistrictGrid/);
-  assert.match(source, /All \{OCHA_ADM2_CATALOGUE_COUNT\} verified OCHA ADM2 polygons/);
-  assert.match(source, /one selected district at a/);
+  assert.match(source, /The permanent default is the user-supplied map/);
+  assert.match(source, /The exact selected district polygon is not loaded/);
   assert.match(source, /districtCode/);
   assert.match(source, /boundaryValidOn/);
   assert.match(source, /splitDateRange/);
@@ -392,7 +414,7 @@ test("renders development preview metadata", async () => {
   assert.match(source, /strokeDasharray/);
   assert.match(source, /IDF · intensity, not rainfall depth/);
   assert.match(source, />\s*Duration \(minutes\)\s*<\/text>/);
-  assert.match(source, />\s*Rainfall intensity \(mm\/hour\)\s*<\/text>/);
+  assert.match(source, />\s*Rainfall intensity \(\{intensityUnit\}\)\s*<\/text>/);
   assert.doesNotMatch(source, /Duration \(minutes; logarithmic scale\)/);
 });
 
@@ -450,7 +472,7 @@ test("retrieved precipitation plotting preserves totals and rainfall peaks", () 
 
 test("CMIP6 workspace directly retrieves, fits and plots actual GCM precipitation", async () => {
   const source = await readFile(
-    new URL("../app/page.tsx", import.meta.url),
+    new URL("../app/analysis-workspace.tsx", import.meta.url),
     "utf8",
   );
   const retrieval = await readFile(
@@ -482,7 +504,7 @@ test("CMIP6 district retrieval uses supported NetCDF grid subsets and resumable 
     "utf8",
   );
   const source = await readFile(
-    new URL("../app/page.tsx", import.meta.url),
+    new URL("../app/analysis-workspace.tsx", import.meta.url),
     "utf8",
   );
   assert.match(route, /url\.searchParams\.set\("accept", "netCDF"\)/);

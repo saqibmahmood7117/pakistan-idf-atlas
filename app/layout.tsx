@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import "leaflet/dist/leaflet.css";
+import Link from "next/link";
+import SiteHeader from "./components/site-header";
 import "./globals.css";
+import "./site.css";
 
 const geistSans = localFont({
   src: "./fonts/Geist-Latin.woff2",
@@ -24,7 +26,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     deploymentHost ? `https://${deploymentHost}` : "http://localhost:3000",
   ),
-  title: "Pakistan IDF Atlas",
+  title: { default: "Pakistan IDF Atlas", template: "%s | Pakistan IDF Atlas" },
   description: "Observed and live online precipitation extraction, stationary and nonstationary IDF curves, uncertainty, and source metadata for Pakistan.",
   openGraph: {
     type: "website",
@@ -56,7 +58,18 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        <SiteHeader />
         {children}
+        <footer className="site-footer">
+          <div className="site-footer-inner content-width">
+            <p>Pakistan IDF Atlas</p>
+            <nav aria-label="Footer navigation">
+              <Link href="/guide#manual">User manual</Link>
+              <Link href="/guide#methods">Methods and sources</Link>
+              <a href="https://github.com/saqibmahmood7117/pakistan-idf-atlas">GitHub</a>
+            </nav>
+          </div>
+        </footer>
       </body>
     </html>
   );

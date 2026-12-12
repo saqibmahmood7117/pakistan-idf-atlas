@@ -5,6 +5,14 @@ analysis workspace for Pakistan. The Atlas can ingest gauge workbooks, retrieve
 live gridded precipitation, fit stationary and nonstationary extreme-value
 models, and integrate model-specific bias-corrected CMIP6 projection results.
 
+## Website pages
+
+- `/` introduces the Atlas, district coverage, and the analysis workflow.
+- `/analysis` contains data selection, the map, IDF curves, and the active report.
+- `/source-ranking` compares online products against daily gauge observations. It
+  shares the analysis session so a selected source and location can carry over.
+- `/guide` covers data requirements, methods, and manual and report downloads.
+
 ## What it does
 
 - Reads daily, hourly, and sub-hourly gauge workbooks with automated schema and
@@ -80,7 +88,7 @@ No real gauge data were supplied for this example. Generate an actual assessment
 by loading the required data and exporting the active analysis.
 
 The report module is `lib/report-export.ts`; browser layout and content are in
-`app/page.tsx`. The static manual HTML is the editable source for its PDF.
+`app/analysis-workspace.tsx`. The static manual HTML is the editable source for its PDF.
 Whenever the manual or report styling changes, reprint the manual/sample in
 Chromium and inspect the A4 pages and DOCX chart before committing the artifacts.
 
@@ -362,7 +370,10 @@ CHIRPS and CMIP6 retrieval still requires internet access.
 ## Project layout
 
 ```text
-app/page.tsx                         Interactive dashboard and report
+app/page.tsx                         Atlas homepage
+app/(workspace)/                     Analysis and ranking routes with shared session
+app/analysis-workspace.tsx           Interactive analysis and report
+app/guide/page.tsx                    Guide and downloads
 app/api/online-precipitation/        Live ERA5/CHIRPS/POWER/IMERG gateway
 app/api/cmip6-precipitation/         NASA CMIP6 catalogue and annual subsets
 lib/observed-idf.ts                  QC, extremes, distributions, uncertainty

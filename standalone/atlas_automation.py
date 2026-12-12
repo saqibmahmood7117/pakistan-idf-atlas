@@ -12,7 +12,7 @@ from threading import Event
 from typing import Callable, Iterable
 
 
-DEFAULT_ATLAS_URL = "https://pakistan-idf-atlas.stony-coin-8485.chatgpt.site/#source"
+DEFAULT_ATLAS_URL = "https://pakistan-idf-atlas.stony-coin-8485.chatgpt.site/analysis#source"
 APP_NAME = "Pakistan IDF Atlas Automator"
 APP_VERSION = "2026.08.20.4.1"
 

@@ -23,7 +23,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 
-DEFAULT_DASHBOARD = "https://pakistan-idf-atlas.stony-coin-8485.chatgpt.site"
+DEFAULT_DASHBOARD = "https://pakistan-idf-atlas.stony-coin-8485.chatgpt.site/analysis"
 DEFAULT_LATITUDE = 34.64737
 DEFAULT_LONGITUDE = 72.03598
 DEFAULT_ZOOM = 12.0
