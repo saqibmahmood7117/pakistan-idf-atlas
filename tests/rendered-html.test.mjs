@@ -243,6 +243,13 @@ test("renders the report and controls on the IDF analysis route", async () => {
   assert.match(html, /Professional technical report/);
   assert.match(html, /Executive summary/);
   assert.match(html, /What the assessment tells you/);
+  assert.match(html, /Location and spatial basis/);
+  assert.match(html, /Rainfall preparation/);
+  assert.match(html, /id="report-downloads"/);
+  assert.match(html, /href="\/downloads\/Pakistan-IDF-Atlas-Technical-Report\.pdf"/);
+  assert.match(html, /href="\/downloads\/Pakistan-IDF-Atlas-Technical-Report\.docx"/);
+  assert.match(html, /href="\/downloads\/Pakistan-IDF-Atlas-Methodology-Flowchart\.pdf"/);
+  assert.match(html, /src="\/images\/idf-methodology-flowchart\.png"/);
   assert.match(html, /From input to reported intensity: step by step/);
   assert.match(html, /List of acronyms and abbreviations/);
   assert.match(html, /Coefficients|No power coefficients/);
@@ -1222,18 +1229,21 @@ test("report metadata escapes user-controlled names and creates safe filenames",
   assert.equal(reportFileStem('x'.repeat(200)).length, 100);
 });
 
-test("downloadable manual and sample report packages are present", async () => {
+test("downloadable manual, methodology and sample reports are present", async () => {
   const base = new URL('../public/downloads/', import.meta.url);
   const downloads = await readdir(base);
   assert.ok(downloads.every(file => !/^Pakistan_IDF_Atlas_Standalone_Windows.*\.zip$/i.test(file)));
   const manual = await readFile(new URL('Pakistan-IDF-Atlas-User-Manual.html', base), 'utf8');
   assert.match(manual, /Monthly|monthly/);
   assert.match(manual, /Review before sharing/);
-  for (const file of ['Pakistan-IDF-Atlas-User-Manual.pdf', 'Pakistan-IDF-Atlas-Sample-Report.pdf']) {
+  for (const file of ['Pakistan-IDF-Atlas-User-Manual.pdf', 'Pakistan-IDF-Atlas-Sample-Report.pdf',
+    'Pakistan-IDF-Atlas-Technical-Report.pdf', 'Pakistan-IDF-Atlas-Methodology-Flowchart.pdf']) {
     assert.equal((await readFile(new URL(file, base))).subarray(0, 5).toString(), '%PDF-');
   }
-  const word = await readFile(new URL('Pakistan-IDF-Atlas-Sample-Report.docx', base));
-  assert.equal(word.subarray(0, 2).toString(), 'PK');
+  for (const file of ['Pakistan-IDF-Atlas-Sample-Report.docx', 'Pakistan-IDF-Atlas-Technical-Report.docx']) {
+    const word = await readFile(new URL(file, base));
+    assert.equal(word.subarray(0, 2).toString(), 'PK');
+  }
   const sample = await readFile(new URL('Pakistan-IDF-Atlas-Sample-Report.html', base), 'utf8');
   assert.match(sample, /SYNTHETIC DEMONSTRATION/);
   assert.match(sample, /Decision summary/);

@@ -22,7 +22,7 @@ import { IDF_LITERATURE } from "../lib/idf-literature";
 import NativeSubdailyWorkflow from "./components/native-subdaily-workflow";
 import SingleDurationChart from "./components/single-duration-chart";
 import PowerIntensityCalculator from "./components/power-intensity-calculator";
-import { escapeReportText, reportFileStem, REPORT_LAYOUT_CSS } from "../lib/report-export";
+import { embedReportFigures, escapeReportText, reportFileStem, REPORT_LAYOUT_CSS } from "../lib/report-export";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CMIP6_MODELS,
@@ -4022,6 +4022,23 @@ export default function AnalysisWorkspace() {
     : nonstationaryCovariate === "time" ? `Evaluated at reference year ${referenceYear}`
     : `Evaluated at ${selectedAnnualCovariate?.label} = ${covariateEvaluationValue.toFixed(3)} ${selectedAnnualCovariate?.units ?? ""}`
     : "";
+  const reportAdjustment = sourceTab === "observed"
+    ? "The analysis uses quality-controlled station depths."
+    : sourceTab === "online"
+      ? activeOnlineGaugeFit
+        ? `${onlineGaugeMethodDetails.label} uses ${activeOnlineGaugeFit.matchedDays.toLocaleString("en-GB")} paired daily gauge and source depths at the station coordinates.`
+        : onlineReady
+          ? "The analysis uses the retrieved provider depths. Station adjustment is available when paired daily gauge data are supplied."
+          : "Retrieve the source at the selected location. Gauge-based correction requires overlapping daily observations at the station coordinates."
+      : cmipImportedReady
+        ? "The imported model return levels carry the correction and reference documented in the workbook."
+        : reportIsEnsemble && cmipActiveEnsembleModels.length
+          ? "The ensemble uses stored model-specific curves from daily QDM-corrected rainfall."
+          : cmipQdmReady
+            ? `Monthly quantile delta mapping adjusts daily model depths using ${cmipReferenceLabel} over the eligible 1985–2014 baseline. The adjustment precedes annual-maxima fitting.`
+            : cmipDataReady
+              ? "The analysis uses the selected daily GCM depths. Atlas QDM requires matching historical model and reference records."
+              : "Retrieve the future, historical and reference daily series. Monthly QDM uses at least 20 common eligible baseline years in 1985–2014.";
   const reportResultStatus = shown.length
     ? reportIsEnsemble ? `${cmipActiveEnsembleModels.length}-model ensemble of fitted return levels. ${cmipImportedWorkbook?.validationStatus ?? ""}`
     : reportIsNonstationary ? "Fitted for the stated evaluation conditions. See the model comparison and diagnostics before using the estimates."
@@ -4036,7 +4053,7 @@ export default function AnalysisWorkspace() {
       : "Check the source and date range. For daily observations, supply at least eight years with at least 90% of daily readings in each year.";
   const reportDurationBasis = !shown.length ? "Duration evidence will be listed after a fit is available."
     : !reportHasDerivedDurations ? (reportNativeHourly ? "The displayed durations use consecutive hourly totals." : "The analysis reports a 24-hour return level for each available return period.")
-    : reportNativeHourly ? `Rolling hourly observations support the 1–24-hour fits. Shorter results use the one-hour estimate and a depth-scaling exponent of ${exponent.toFixed(3)}.`
+    : reportNativeHourly ? `Consecutive hourly depths support the 1–24-hour fits. Shorter results use the one-hour estimate and a depth-scaling exponent of ${exponent.toFixed(3)}.`
     : `The 24-hour estimate supplies the base depth. Shorter durations use the depth-scaling exponent ${(sourceTab === "cmip6" ? cmipScalingExponent : exponent).toFixed(3)}.`;
   const reportDate = new Intl.DateTimeFormat("en-GB", {
       day: "2-digit",
@@ -4097,6 +4114,11 @@ export default function AnalysisWorkspace() {
         : coordinateValid
           ? `Pakistan point coordinates · ${coordinateLat.toFixed(5)}, ${coordinateLon.toFixed(5)}`
           : "Point coordinates · incomplete or invalid";
+  const reportLocation = sourceTab === "observed"
+    ? `${name || "Observed gauge"} · station record${coordinateValid ? ` at ${coordinateLat.toFixed(5)}, ${coordinateLon.toFixed(5)}` : ""}`
+    : sourceTab === "cmip6" && cmipImportedReady && cmipImportedWorkbook
+      ? `${cmipImportedWorkbook.locationName} · imported point ensemble`
+      : spatialLabel;
   const coordinateStatus = manualObservedLoaded
     ? coordinateValid
       ? "Coordinates are stored as optional gauge metadata; no district boundary enters the analysis."
@@ -6718,6 +6740,7 @@ export default function AnalysisWorkspace() {
         save(await buildWordReport(node, `${reportName} IDF technical report`), `${reportFileStem(reportName)}-IDF-technical-report.docx`);
         return;
       }
+      await embedReportFigures(node);
       const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeReportText(reportName)} IDF technical report</title><style>${REPORT_EXPORT_CSS}${REPORT_LAYOUT_CSS}</style></head><body>${node.outerHTML}</body></html>`;
       save(new Blob([html], { type: "text/html;charset=utf-8" }), `${reportFileStem(reportName)}-IDF-technical-report.html`);
     } catch (error) {
@@ -6833,7 +6856,7 @@ export default function AnalysisWorkspace() {
           <a href="#source">Data</a>
           <a href="#boundary">Location and map</a>
           <a href={sourceTab === "native" ? "#native-subdaily-results" : "#curves"}>Curves</a>
-          <a href={sourceTab === "native" ? "#native-subdaily-report" : "#report"}>Technical report</a>
+          <a href={sourceTab === "native" ? "#native-subdaily-report" : "#report-downloads"}>Technical report</a>
         </nav>
       </div>
       <section id="source" className="content-width workspace">
@@ -9542,15 +9565,30 @@ export default function AnalysisWorkspace() {
           </article>
         </div>
       </section>
-      <aside className="content-width report-download-panel" aria-label="Report downloads">
-        <h2>Report and user manual</h2>
-        <p>Exports reflect the current data, model and method. Review the result status before sharing. Save the Excel workbook alongside the report to retain the calculation evidence.</p>
-        <div className="report-actions">
-          <button onClick={() => window.print()}>Print / Save PDF</button>
-          <button onClick={() => report("docx")}>Download Word report (.docx)</button>
-          <button onClick={() => report("html")}>Download editable HTML</button>
-          <a href="/downloads/Pakistan-IDF-Atlas-User-Manual.pdf" download>Download user manual (PDF)</a>
-          <a href="/downloads/Pakistan-IDF-Atlas-Sample-Report.pdf" download>Sample report (synthetic data)</a>
+      <aside id="report-downloads" className="content-width report-download-panel" aria-labelledby="report-download-title">
+        <h2 id="report-download-title">Report and methodology</h2>
+        <div className="report-download-grid">
+          <div>
+            <h3>Current analysis</h3>
+            <p>Export the report with the active data, settings, results and methodology.</p>
+            <div className="report-actions">
+              <button onClick={() => window.print()}>Print / Save PDF</button>
+              <button onClick={() => report("docx")}>Download Word report</button>
+              <button onClick={() => report("html")}>Download editable HTML</button>
+            </div>
+            <a className="report-methodology-link" href="#report-methods">View methodology and flowchart</a>
+          </div>
+          <div>
+            <h3>Atlas reference documents</h3>
+            <p>The technical report covers each workflow, with equations, a worked example and references.</p>
+            <div className="report-document-links">
+              <a href="/downloads/Pakistan-IDF-Atlas-Technical-Report.pdf" download>Technical report (PDF)</a>
+              <a href="/downloads/Pakistan-IDF-Atlas-Technical-Report.docx" download>Technical report (Word)</a>
+              <a href="/downloads/Pakistan-IDF-Atlas-Methodology-Flowchart.pdf" download>Methodology flowchart (PDF)</a>
+              <a href="/downloads/Pakistan-IDF-Atlas-User-Manual.pdf" download>User manual (PDF)</a>
+              <a href="/downloads/Pakistan-IDF-Atlas-Sample-Report.pdf" download>Sample analysis (PDF)</a>
+            </div>
+          </div>
         </div>
       </aside>
       <section id="report" className="content-width report">
@@ -9656,7 +9694,7 @@ export default function AnalysisWorkspace() {
               <a href="#report-data">Data used and quality checks</a>
             </li>
             <li>
-              <a href="#report-methods">Analysis method</a>
+              <a href="#report-methods">Methodology and flowchart</a>
             </li>
             <li>
               <a href="#report-results">IDF results and model checks</a>
@@ -9682,7 +9720,8 @@ export default function AnalysisWorkspace() {
           <h2>
             <span>1.0</span> Executive summary
           </h2>
-          <ReportFindings rows={selected24h} source={sourceLabel} period={reportPeriod}
+          <ReportFindings rows={selected24h} source={sourceLabel} location={reportLocation}
+            period={reportPeriod} adjustment={reportAdjustment}
             method={activeFrequencyMethodLabel} sample={reportSample} status={reportResultStatus}
             condition={reportCondition} step={reportNextStep} durationBasis={reportDurationBasis} ensemble={reportIsEnsemble} />
 
@@ -9778,7 +9817,7 @@ export default function AnalysisWorkspace() {
                 ? cmipImportedReady && cmipImportedWorkbook
                   ? `The imported workbook supplied ${cmipImportedWorkbook.modelRows} model-specific, bias-corrected 24-hour GEV return-level rows for ${cmipImportedWorkbook.locationName}, ${CMIP6_SCENARIOS[cmipScenario].label} and ${cmipPeriod}. The historical correction reference is ${cmipImportedWorkbook.referenceLabel} (${cmipImportedWorkbook.historicalPeriod}); source validation status is ${cmipImportedWorkbook.validationStatus}. No daily precipitation values were inferred or imported into the active analysis.`
                 : cmipDataReady
-                  ? `${cmipMetadata?.dataset ?? "The uploaded GCM record"} supplied daily 0.25° bias-corrected projection precipitation for ${cmipModel}, ${CMIP6_SCENARIOS[cmipScenario].label}, ${cmipMetadata?.member ?? "member not reported"}, ${cmipPeriod}, and ${spatialLabel}. ${cmipMetadata ? `The series was retrieved through ${cmipMetadata.retrievalService}, converted from ${cmipMetadata.sourceUnits} to ${cmipMetadata.outputUnits}, and contains ${cmipMetadata.acceptedRecords.toLocaleString()} accepted values. Source calendar: ${cmipMetadata.sourceCalendar}. ${cmipMetadata.calendarConversion}` : "The processed daily series was supplied by the user."}`
+                  ? `${cmipMetadata?.dataset ?? "The uploaded GCM record"} supplied daily precipitation for ${cmipModel}, ${CMIP6_SCENARIOS[cmipScenario].label}, ${cmipMetadata?.member ?? "member not reported"}, ${cmipPeriod}, and ${spatialLabel}. ${cmipMetadata ? `The series was retrieved through ${cmipMetadata.retrievalService}, converted from ${cmipMetadata.sourceUnits} to ${cmipMetadata.outputUnits}, and contains ${cmipMetadata.acceptedRecords.toLocaleString()} accepted values. Source calendar: ${cmipMetadata.sourceCalendar}. ${cmipMetadata.calendarConversion}` : "The processed daily series was supplied by the user."}`
                   : `NASA NEX-GDDP-CMIP6 is selected for ${cmipModel}, ${CMIP6_SCENARIOS[cmipScenario].label}, ${cmipPeriod}, but no precipitation series has been retrieved.`
                 : onlineReady && onlineMetadata
                   ? `${onlineMetadata.dataset} was retrieved from ${onlineMetadata.provider} through ${onlineMetadata.retrievalService}. The returned ${onlineMetadata.temporalResolution} series covers ${onlineMetadata.returnedStart} to ${onlineMetadata.returnedEnd}; ${onlineMetadata.spatialMethod}. Retrieval time, provider, timestamps, units and spatial method are retained in the report and workbook.`
@@ -10034,30 +10073,11 @@ export default function AnalysisWorkspace() {
               : <div className="report-table-wrap"><StationBiasFactorTable fit={activeOnlineGaugeFit} /></div>}
           </div>}
 
-          {sourceTab === "cmip6" && <div className="report-decision"><h3>Bias-correction spatial support</h3><p>Selected mode: {spatialMode === "district" ? `${district} district spatial series` : "point/grid-cell series"}. {activeCmipBiasAudit ? activeCmipBiasAudit.correctionOrder : "No matching historical spatial calibration has been completed for this selection."}</p>{activeCmipBiasAudit && <><p>Historical GCM: {activeCmipBiasAudit.historicalSpatialMethod}; {activeCmipBiasAudit.historicalGridCells} cells. Reference: {activeCmipBiasAudit.referenceSpatialMethod}; {activeCmipBiasAudit.referenceGridCells ?? "not applicable"} cells.</p><p>Boundary: {activeCmipBiasAudit.boundarySource ?? "point"} · {activeCmipBiasAudit.boundaryCode ?? "not applicable"} · {activeCmipBiasAudit.boundaryVersion ?? "not applicable"}. Common eligible years: {activeCmipBiasAudit.commonEligibleYears.join(", ")}. Model member: {activeCmipBiasAudit.member}.</p></>}<p>District QDM corrects the aggregated daily series, not every grid cell independently. {cmipDailyScaling ? `Sub-daily curves use daily duration scaling with α=${cmipScalingExponent} after daily bias correction.` : "Only 24-hour results are displayed."} ERA5 district reference sampling is approximate and does not establish gauge accuracy. Point gauge duration ratios are not applied to district-average rainfall.</p></div>}
-          <ReportSteps imported={sourceTab === "cmip6" && cmipImportedReady} hourly={activeNativeHourly && modelTab === "stationary"} source={sourceLabel} durationBasis={reportDurationBasis} cmip={sourceTab === "cmip6"} />
-          <div className="method-flow">
-            <div>
-              <span>01</span>
-              <strong>Ingest and screen</strong>
-              <small>Dates, units, range and completeness</small>
-            </div>
-            <div>
-              <span>02</span>
-              <strong>Build AMS</strong>
-              <small>Eligible one-day annual maxima</small>
-            </div>
-            <div>
-              <span>03</span>
-              <strong>Fit and diagnose</strong>
-              <small>Distributions, trend and uncertainty</small>
-            </div>
-            <div>
-              <span>04</span>
-              <strong>Convert to IDF</strong>
-              <small>Depth-duration scaling and intensity</small>
-            </div>
-          </div>
+          {sourceTab === "online" && <p>In Source ranking, compare products against a common gauge on held-out dates. SHAP measures each product&apos;s contribution to the joint prediction. Heavy-day and annual-maximum errors measure each product&apos;s standalone agreement with the gauge. <a href="https://proceedings.neurips.cc/paper/2017/hash/8a20a8621978632d76c43dfd28b67767-Abstract.html">Lundberg and Lee (2017)</a></p>}
+          {sourceTab === "cmip6" && !cmipImportedReady && <div className="report-decision"><h3>Bias-correction spatial support</h3><p>Selected mode: {spatialMode === "district" ? `${district} district spatial series` : "point/grid-cell series"}. {activeCmipBiasAudit ? activeCmipBiasAudit.correctionOrder : reportAdjustment}</p>{activeCmipBiasAudit && <><p>Historical GCM: {activeCmipBiasAudit.historicalSpatialMethod}; {activeCmipBiasAudit.historicalGridCells} cells. Reference: {activeCmipBiasAudit.referenceSpatialMethod}; {activeCmipBiasAudit.referenceGridCells ?? "not applicable"} cells.</p><p>Boundary: {activeCmipBiasAudit.boundarySource ?? "point"} · {activeCmipBiasAudit.boundaryCode ?? "not applicable"} · {activeCmipBiasAudit.boundaryVersion ?? "not applicable"}. Common eligible years: {activeCmipBiasAudit.commonEligibleYears.join(", ")}. Model member: {activeCmipBiasAudit.member}.</p></>}<p>District QDM adjusts the daily series after aggregation over the district. ERA5 supplies a representative district reference. {reportDurationBasis}</p></div>}
+          <ReportSteps imported={sourceTab === "cmip6" && cmipImportedReady} hourly={reportNativeHourly}
+            source={sourceLabel} adjustment={reportAdjustment} durationBasis={reportDurationBasis}
+            method={activeFrequencyMethodLabel} nonstationary={reportIsNonstationary} />
           <h3>4.1 Literature and implementation alignment</h3>
           <div className="report-table-wrap">
             <table>

@@ -7,10 +7,12 @@ const number = (value: number, digits = 2) => Number.isFinite(value)
   ? value.toLocaleString("en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits })
   : "Unavailable";
 
-export function ReportFindings({ rows, source, period, method, sample, status, condition, step, durationBasis, ensemble }: {
+export function ReportFindings({ rows, source, location, period, adjustment, method, sample, status, condition, step, durationBasis, ensemble }: {
   rows: ResultRow[];
   source: string;
+  location: string;
   period: string;
+  adjustment: string;
   method: string;
   sample: string;
   status: string;
@@ -30,7 +32,9 @@ export function ReportFindings({ rows, source, period, method, sample, status, c
       : status}</p>
     <dl className="report-findings-facts">
       <div><dt>Rainfall source</dt><dd>{source}</dd></div>
+      <div><dt>Location and spatial basis</dt><dd>{location}</dd></div>
       <div><dt>Analysis period</dt><dd>{period}</dd></div>
+      <div><dt>Rainfall preparation</dt><dd>{adjustment}</dd></div>
       <div><dt>Frequency method</dt><dd>{method}{condition && `. ${condition}`}</dd></div>
       <div><dt>Evidence used</dt><dd>{sample}</dd></div>
     </dl>

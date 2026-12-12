@@ -26,10 +26,12 @@ export const REPORT_ACRONYMS = [
   ["HTML / PDF", "Hypertext Markup Language / Portable Document Format", "Browser-readable / fixed-layout report downloads."],
   ["IDF", "Intensity–duration–frequency", "Relationship between rainfall intensity, storm duration and exceedance frequency."],
   ["IFS", "Integrated Forecasting System", "ECMWF operational model archive used for hourly/daily precipitation from 2017; model upgrades and a short record require review."],
-  ["IMD", "India Meteorological Department", "Name used for the one-third daily depth reduction formula applied in the cited Punjab study."],
+  ["IMD", "India Meteorological Department", "Associated with the cube-root daily depth reduction approach."],
   ["IMERG", "Integrated Multi-satellitE Retrievals for GPM", "Satellite precipitation product; GPM means Global Precipitation Measurement."],
   ["KS", "Kolmogorov–Smirnov", "Distribution-distance diagnostic used with probability integral transforms."],
   ["LP3", "Log-Pearson Type III", "Distribution fitted to base-10 log annual maxima."],
+  ["LOCI", "Local intensity scaling", "Station correction that adjusts wet-day occurrence and mean wet-day depth."],
+  ["MAE", "Mean absolute error", "Average absolute difference between an online product and the gauge over the stated validation sample."],
   ["MLE", "Maximum likelihood estimation", "Chooses parameters that maximize the likelihood of the retained sample."],
   ["NASA", "National Aeronautics and Space Administration", "Provider of the NEX-GDDP-CMIP6 archive and POWER service."],
   ["NEX-GDDP", "NASA Earth Exchange Global Daily Downscaled Projections", "Daily downscaled climate projections; the selected CMIP6 model/member is retained."],
@@ -44,8 +46,10 @@ export const REPORT_ACRONYMS = [
   ["POWER", "Prediction Of Worldwide Energy Resources", "NASA data service offering gridded meteorological variables."],
   ["QC / QA", "Quality control / quality assurance", "Record checks / broader review of the workflow and outputs."],
   ["QDM", "Quantile delta mapping", "Bias adjustment preserving relative simulated precipitation changes at a quantile."],
+  ["QM", "Quantile mapping", "Uses paired source and gauge samples to map rainfall onto the gauge distribution."],
   ["QGIS", "QGIS geographic information system", "A potential tool for preparing flow-path geometry."],
   ["RMSE", "Root mean square error", "Average magnitude of quantile residuals on the stated scale."],
+  ["SHAP", "SHapley Additive exPlanations", "Measures each online product's contribution to the joint gauge-prediction model."],
   ["SSP", "Shared Socioeconomic Pathway", "Conditional future scenario, such as SSP2-4.5 or SSP5-8.5."],
   ["UTC", "Coordinated Universal Time", "Timestamp reference retained for online hourly records."],
   ["WMO", "World Meteorological Organization", "Source of climate-data quality guidance."],
@@ -109,23 +113,43 @@ export function ReportEquationGuide({ rows, exponent, globalFit, cmip }: {
   </>;
 }
 
-export function ReportSteps({ imported, hourly, source, durationBasis, cmip }: { imported: boolean; hourly: boolean; source: string; durationBasis: string; cmip: boolean }) {
+export function ReportSteps({ imported, hourly, source, adjustment, durationBasis, method, nonstationary }: {
+  imported: boolean;
+  hourly: boolean;
+  source: string;
+  adjustment: string;
+  durationBasis: string;
+  method: string;
+  nonstationary: boolean;
+}) {
   const steps = imported ? [
-    ["Identify the supplied results", "Read location, scenario, period, reference and model/member labels from the corrected workbook. These are supplied metadata, not newly retrieved daily observations."],
+    ["Identify the supplied results", "Read location, scenario, period, reference and model/member labels from the corrected workbook. The inputs are model-specific return levels and their metadata."],
     ["Validate the workbook", "Check coordinates, labels, common return periods, at least three model curves, increasing return levels and depth/intensity consistency. Retain the validation status and caveats."],
     ["Summarize models", "Reconcile any supplied ensemble table against the model-specific 24-hour return levels, then calculate P10, median and P90 across models."],
     ["Report the estimates and their duration basis", durationBasis],
   ] : [
     ["Identify and read the source", `Use ${source}. Confirm location, native interval, units, timestamps, date range and actual retrieval/import success.`],
-    ["Clean records", "Sort dates, remove/reconcile duplicates and reject invalid or negative precipitation according to QC. Count missing intervals; distinguish missing observations from measured zero rainfall."],
-    ["Retain eligible years", "Compare accepted and expected intervals for each year. Keep years meeting the 90% coverage rule and document excluded years. Remaining gaps can still miss extremes."],
-    ["Extract annual maxima", hourly ? "Build consecutive rolling duration totals at 1, 2, 3, 6, 12 and 24 hours; retain one maximum per eligible year and duration." : "Retain the largest eligible 24-hour depth in each year. Sub-daily values derived later are not observed sub-daily annual maxima."],
-    ["Fit the selected frequency model", "Use the eligible annual-maxima sample to estimate the chosen distribution parameters, or match covariates and fit a nonstationary GEV. Check model status, sample length and diagnostics."],
-    ["Calculate return levels", "For each selected T, evaluate the fitted distribution at F=1−1/T to obtain rainfall depth. State the reference year or covariate for a nonstationary model."],
-    ["Build the duration curves", durationBasis],
-    ["Convert depth to intensity", "Use i=60P/t with minutes and millimetres. Check that the 24-hour row satisfies P=24i."],
-    ["Fit chart equations and calculate a requested duration", "Regress ln(i) on ln(t) for each T to obtain c, p and log-space R². Calibrate the Sherman duration offset only when native multi-duration information supports it; otherwise label its b=0 simplification. The calculator supports both the Sherman representation and the power fit i=c×tᵖ. Both are restricted to their calibrated ranges. This final regression summarizes the frequency-model outputs."],
+    ["Check and prepare rainfall depths", `Reconcile duplicate dates, screen invalid depths and count gaps. Preserve valid zero rainfall. ${adjustment}`],
+    ["Retain eligible years", "Compare accepted and expected intervals using the rainfall calendar. The annual-maxima screen requires 90% coverage. The mean annual depth uses complete-year totals."],
+    ["Extract annual maxima", hourly ? "Build rolling totals over 1, 2, 3, 6, 12 and 24 consecutive hours. Retain one maximum per eligible year and duration." : "Retain the largest eligible daily or daily-equivalent depth in each year. That sample supports the 24-hour frequency analysis."],
+    ["Fit the selected frequency model", nonstationary
+      ? `Use ${method} with at least 20 eligible annual maxima. Report the reference year or covariate value and review the fit diagnostics.`
+      : `Use ${method} with at least eight eligible annual maxima for the fitted duration. Compare fit error, tail behavior and bootstrap uncertainty.`],
+    ["Calculate return levels and duration curves", `Evaluate the fitted distribution at F=1−1/T for a return period of T years. ${durationBasis}`],
+    ["Calculate intensity and check the equation", "Use i=60P/t with depth P in mm and duration t in minutes, then divide by 25.4 for in/hr. When supported, the calculator fits an equation to the IDF points. Appendix A gives the coefficients and calibration domain."],
     ["Review and preserve the evidence", "Inspect fit diagnostics, trend, uncertainty and method sensitivity. Export the report with the Excel workbook, source metadata and source file, then obtain independent review for design use."],
   ];
-  return <div id="report-calculation-steps"><h3>From input to reported intensity: step by step</h3><ol className="methodology-steps">{steps.map(([title, detail]) => <li key={title}><strong>{title}.</strong> {detail}</li>)}</ol>{cmip && !imported && <p className="report-note">For retrieved CMIP6 series, the climate workflow additionally verifies units/calendar and applies the selected historical-reference correction before fitting future extremes. Read the active correction status; this sequence does not imply that correction has already been completed.</p>}</div>;
+  return <>
+    <h3>Methodology flowchart</h3>
+    <figure className="report-methodology-figure">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/images/idf-methodology-flowchart.png" width={1917} height={2160}
+        alt="Observed gauge, online rainfall and daily CMIP6 paths converge on record eligibility, annual maxima, frequency fitting, intensity calculation and export." />
+      <figcaption>Data preparation depends on the selected rainfall source. The steps below describe this analysis.</figcaption>
+    </figure>
+    <div id="report-calculation-steps">
+      <h3>From input to reported intensity: step by step</h3>
+      <ol className="methodology-steps">{steps.map(([title, detail]) => <li key={title}><strong>{title}.</strong> {detail}</li>)}</ol>
+    </div>
+  </>;
 }
