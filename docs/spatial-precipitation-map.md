@@ -1,22 +1,11 @@
 # Selected-district precipitation map
 
-The boundary workspace includes a dedicated precipitation map for the currently
-selected district/source unit. It uses the permanent uploaded geometry. A daily
-or hourly series must match both its boundary code and version, and have been
-retrieved in district mode. Point series, gauge observations and IDF return levels
-are not painted as district rainfall fields. Changing boundary/source selection
-invalidates the displayed series/snapshot.
-
-## Retrieved district-series view
-
-The native date/hour and slider select an existing QC-retained record. The polygon
-is coloured by that record's precipitation depth. Its scale is fixed to the maximum
-of the retrieved series, so date changes are comparable. One polygon-wide value
-is an aggregate or representative district series, not a claim of uniform rain.
-CMIP6 uses the daily QDM-corrected series when correction is available, otherwise
-raw daily values. A nearest-cell representative fallback is explicitly labelled.
-No monthly/annual aggregation, IDF return period or duration scaling is silently
-substituted for this native time series. Missing dates are not filled.
+The boundary workspace initially displays a rainfall summary for a retrieved
+district series. The series must match the selected polygon's boundary code and
+version. Use the precipitation time-series chart and data export to inspect the
+retrieved interval depths. Select an available annual-mean map or raw source
+snapshot from **Map display**. Changing the boundary or source invalidates the
+previous snapshot.
 
 ## Optional raw source samples/grid
 
@@ -36,8 +25,7 @@ substituted for this native time series. Missing dates are not filled.
   The map displays valid values on the requested native date and clips footprints
   to the district for display. Calendar gaps and any representative nearest-cell
   extraction are disclosed.
-- Other providers: the district-series value is shown; unavailable cell fields
-  are not reconstructed from an aggregate.
+- Other providers supply district time series and annual summaries where available.
 
 Raw snapshots have their own date-specific colour scale and retrieval time.
 They may differ from earlier cached series if the provider revises data. Snapshots
@@ -100,9 +88,9 @@ Completing the final annual total can therefore require the following
 When the whole period is complete, the result is the full-period mean annual
 rainfall. Otherwise it is explicitly labelled as the complete-year subset.
 The source UTC date span, used/excluded years, annual coverage and full-period
-total are visible. Mean annual map mode disables date controls, displays the
-single district-series mean in mm/year, and does not infer a cell-wise annual
-field. CSV/Excel exports retain all annual totals and the same coverage basis.
+total are visible. The optional annual map displays one district mean in mm/year.
+Date controls belong to raw source snapshots. CSV/Excel exports retain all
+annual totals and the same coverage basis.
 
 Numerical checks cover unequal leap-year totals, missing entire years, partial
 years, zero rainfall, duplicates, invalid dates, noleap models and hourly

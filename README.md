@@ -439,13 +439,12 @@ historical FATA grouping; newer district subdivisions are not invented.
 The original ZIP, active GeoJSON and repair audit are downloadable from the map.
 See [source and conversion details](docs/map-context-sources.md).
 
-### Precipitation on the selected district map
+### District rainfall summary and optional maps
 
-After a boundary-matched district series is retrieved, the map panel shows
-its actual value on the selected polygon. Use the date/hour fields or time
-slider to inspect native intervals. Values are precipitation **depth** in mm
-and inches, not IDF design intensity. A polygon-wide value represents the
-retrieved district series and does not imply within-district uniform rain.
+After retrieving rainfall matched to the selected boundary, the district panel
+shows annual totals and coverage. The rainfall time-series chart and data export
+give the retrieved interval depths. Use **Map display** to request an available
+annual-mean map or raw source snapshot.
 
 An optional raw source view re-retrieves ERA5/IFS sampling locations or a
 single-date CMIP6 NetCDF grid using the selected geometry. Hover/focus cells or
@@ -456,8 +455,7 @@ extraction and disclose nearest-cell fallback. Raw cells are **not** independent
 bias-corrected; district QDM cannot be relabelled as cell-wise correction.
 
 Displayed maps and data can be downloaded as SVG and CSV, with source and
-boundary provenance. Other providers retain the district-series view when their
-individual grid values are not exposed. See [method and validation](docs/spatial-precipitation-map.md).
+boundary provenance. See [method and validation](docs/spatial-precipitation-map.md).
 
 ### Average annual rainfall over the retrieved period
 
