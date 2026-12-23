@@ -18,7 +18,8 @@ export default function SiteHeader() {
       <header className="site-header">
         <div className="site-header-inner content-width">
           <Link className="brand" href="/">
-            <span className="brand-icon" aria-hidden="true">IDF</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="brand-icon" src="/images/idf-curve-logo.png" width={44} height={44} alt="" />
             <span>Pakistan IDF Atlas</span>
           </Link>
           <nav aria-label="Main navigation">
