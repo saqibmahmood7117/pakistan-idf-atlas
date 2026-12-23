@@ -503,7 +503,7 @@ async function pollMoisture(body: OnlineCovariateRequest) {
       kind: "moisture",
       units: "m³/m³",
       physicalRationale:
-        "Near-surface soil moisture represents land-surface wetness and land–atmosphere coupling, but it should influence design rainfall only when the complete diagnostic evidence supports the relationship.",
+        "Near-surface soil moisture represents land-surface wetness and land–atmosphere coupling, but it should influence design rainfall only when the combined diagnostic results supports the relationship.",
       source: "",
       physicallyPlausible: true,
       values,

@@ -36,7 +36,7 @@ export function ReportFindings({ rows, source, location, period, adjustment, met
       <div><dt>Analysis period</dt><dd>{period}</dd></div>
       <div><dt>Rainfall preparation</dt><dd>{adjustment}</dd></div>
       <div><dt>Frequency method</dt><dd>{method}{condition && `. ${condition}`}</dd></div>
-      <div><dt>Evidence used</dt><dd>{sample}</dd></div>
+      <div><dt>Data used</dt><dd>{sample}</dd></div>
     </dl>
     {example && <>
       <p><strong>Result status.</strong> {status}</p>
@@ -58,7 +58,7 @@ export function ReportFindings({ rows, source, location, period, adjustment, met
       <p><strong>Reading the bounds.</strong> {ensemble
         ? "P10 and P90 are the 10th and 90th percentiles of the model intensities. They describe the spread across the included models for the selected scenario."
         : "The interval estimates sampling uncertainty in the fitted intensity by repeatedly resampling the annual-maxima record. Source errors and duration-scaling uncertainty fall outside these bounds."} The estimates at 250 and 500 years depend strongly on the fitted upper tail.</p>
-      <p><strong>Duration evidence.</strong> {durationBasis}</p>
+      <p><strong>Duration outputs.</strong> {durationBasis}</p>
     </>}
     <p><strong>{example ? "Review priorities." : "Next step."}</strong> {step}</p>
   </>;

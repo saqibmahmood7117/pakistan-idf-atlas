@@ -3135,7 +3135,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
     [onlineCovariateBusy, setOnlineCovariateBusy] = useState(false),
     [onlineCovariateProgress, setOnlineCovariateProgress] = useState(0),
     [covariateWorkflowStatus, setCovariateWorkflowStatus] = useState(
-      "After retrieval, the atlas will automatically match shared years, compare the candidate models and generate the evidence-supported IDF curve.",
+      "After retrieval, the atlas will automatically match shared years, compare the candidate models and generate an IDF curve supported by the model checks.",
     ),
     [onlineCovariateMetadata, setOnlineCovariateMetadata] = useState<
       OnlineCovariateMetadata[]
@@ -4053,7 +4053,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
     : reportIsNonstationary && !reportIsEnsemble && reportActiveQc.eligibleYears >= 8
       ? "Select Stationary IDF to fit the available record, or supply the longer matched record required for nonstationary analysis."
       : "Check the source and date range. For daily observations, supply at least eight years with at least 90% of daily readings in each year.";
-  const reportDurationBasis = !shown.length ? "Duration evidence will be listed after a fit is available."
+  const reportDurationBasis = !shown.length ? "Duration outputs will be listed after a fit is available."
     : !reportHasDerivedDurations ? (reportNativeHourly ? "The displayed durations use consecutive hourly totals." : "The analysis reports a 24-hour return level for each available return period.")
     : reportNativeHourly ? `Consecutive hourly depths support the 1–24-hour fits. Shorter results use the one-hour estimate and a depth-scaling exponent of ${exponent.toFixed(3)}.`
     : `The 24-hour estimate supplies the base depth. Shorter durations use the depth-scaling exponent ${(sourceTab === "cmip6" ? cmipScalingExponent : exponent).toFixed(3)}.`;
@@ -4378,7 +4378,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
       setModelTab("stationary");
       setCovariateWorkflowStatus(
         selectedModelId === "stationary"
-          ? `IDF complete. The stationary GEV was retained because no nonstationary candidate improved the complete evidence set. ${comparison.decisionReason}`
+          ? `IDF complete. The stationary GEV was retained because no nonstationary candidate improved the combined diagnostic results. ${comparison.decisionReason}`
           : `IDF complete with the stationary GEV reference curve. The covariate comparison was inconclusive, so the retrieved covariate was not forced into the design curve. ${comparison.decisionReason}`,
       );
     }
@@ -5313,7 +5313,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
           : "";
       setCovariateMessage(
         retrieved.length
-          ? `Retrieved ${retrieved.length} documented annual covariate series for ${startYear}–${endYear}: ${retrieved.map((row) => `${row.label} (${row.values.length} years)`).join("; ")}.${skippedSpatial}${failures.length ? ` Provider warnings: ${failures.join(" | ")}.` : ""} The automatic next process now matches years, compares the models and develops the evidence-supported IDF; correlation is not a selection criterion.`
+          ? `Retrieved ${retrieved.length} documented annual covariate series for ${startYear}–${endYear}: ${retrieved.map((row) => `${row.label} (${row.values.length} years)`).join("; ")}.${skippedSpatial}${failures.length ? ` Provider warnings: ${failures.join(" | ")}.` : ""} The Atlas now matches years, compares models and generates an IDF curve using the model checks.`
           : failures.join(" | ") ||
               "No online annual covariate series was returned.",
       );
@@ -6193,7 +6193,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
             chronological_holdout_years: row.holdoutN,
             holdout_mean_negative_log_likelihood: row.holdoutMeanNll,
             holdout_difference_vs_stationary: row.holdoutDeltaVsStationary,
-            selection_evidence: row.selectionEvidence,
+            selection_output: row.selectionEvidence,
             physical_rationale: row.physicalRationale,
             source: row.source,
             selected_model:
@@ -9454,7 +9454,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                             <th>Location coefficient · 95% CI</th>
                             <th>PIT residual checks</th>
                             <th>Held-out log score</th>
-                            <th>Decision evidence</th>
+                            <th>Decision output</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -9558,7 +9558,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                     : `The retrieved GCM record does not support the time-varying GEV: ${nonstationaryTime.fit.status}.`
                   : nonstationaryCovariate === "time"
                     ? nonstationaryTime.fit.status === "Fitted"
-                      ? `Fitted nonstationary GEV at ${referenceYear}: location changes ${nonstationaryTime.fit.locationSlopeMmPerYear.toFixed(4)} mm/year; ΔAICc=${nonstationaryTime.fit.deltaAicc.toFixed(2)} and preference=${nonstationaryTime.fit.preferred}. ${referenceYearStatus}. AICc preference is evidence for relative fit, not proof that time is the physical cause.`
+                      ? `Fitted nonstationary GEV at ${referenceYear}: location changes ${nonstationaryTime.fit.locationSlopeMmPerYear.toFixed(4)} mm/year; ΔAICc=${nonstationaryTime.fit.deltaAicc.toFixed(2)} and preference=${nonstationaryTime.fit.preferred}. ${referenceYearStatus}. AICc compares relative fit. Establishing a physical cause requires independent analysis.`
                       : `Time-varying GEV unavailable: ${nonstationaryTime.fit.status}. At least 20 eligible annual maxima are required.`
                     : nonstationaryMatched?.fit.status === "Fitted"
                       ? `${nonstationaryMatched.fit.covariateLabel} is fitted at ${covariateEvaluationValue.toFixed(3)} ${nonstationaryMatched.fit.units}; location changes ${nonstationaryMatched.fit.locationSlopePerUnit.toFixed(5)} mm/${nonstationaryMatched.fit.units}. ${covariateEvaluationStatus}. The overall decision is “${covariateComparison.decision}”; correlation is not used.`
@@ -10620,7 +10620,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                   <td>
                     {sourceTab === "cmip6"
                       ? cmipImportedReady
-                        ? "Use as climate-screening evidence only, with the workbook caveats, local gauge validation and independent engineering review."
+                        ? "Use as climate-screening output only, with the workbook caveats, local gauge validation and independent engineering review."
                       : cmipDataReady
                         ? "Use only after historical-model evaluation, local gauge bias assessment, multi-model comparison and independent review."
                         : "Retrieve and fit model precipitation before interpreting the result."
@@ -10939,7 +10939,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                       <th>Coefficient (95% CI)</th>
                       <th>PIT residuals</th>
                       <th>Held-out mean NLL</th>
-                      <th>Selection evidence</th>
+                      <th>Selection output</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -11142,7 +11142,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                         ? `The ${nonstationaryMatched.fit.covariateLabel} GEV changes location by ${nonstationaryMatched.fit.locationSlopePerUnit.toFixed(5)} mm/${nonstationaryMatched.fit.units}. The curve is evaluated at ${covariateEvaluationValue.toFixed(3)} ${nonstationaryMatched.fit.units}; ${covariateEvaluationStatus.toLowerCase()}. The full comparison decision is ${covariateComparison.decision.toLowerCase()}. No covariate is selected from correlation.`
                         : "A matched-covariate model cannot be estimated until at least 20 annual covariate values align with eligible annual maxima."
                       : activeStationarity.n < 30
-                        ? `The stationary curves are provisional because only ${activeStationarity.n} eligible annual maxima are available. Rare return periods require independent regional evidence and expert review.`
+                        ? `The stationary curves are provisional because only ${activeStationarity.n} eligible annual maxima are available. Rare return periods require independent regional rainfall data and expert review.`
                         : activeStationarity.pValue < 0.05
                           ? "A monotonic trend is detected, challenging a time-invariant stationary model; compare the fitted time-varying GEV before adoption."
                           : `Stationarity is not rejected and ${activeStationarity.n} eligible maxima are available, but this is not proof of stationarity and rare return levels remain model-dependent.`}
