@@ -1817,7 +1817,7 @@ function PrecipitationSeriesChart({
           fontWeight="700"
           fill="#314957"
         >
-          Precipitation (mm per interval)
+          Precipitation (mm)
         </text>
       </svg>
       <div className="precipitation-plot-kpis">
