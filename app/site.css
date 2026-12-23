@@ -228,10 +228,12 @@
 
 .site-footer { border-top: 1px solid #ccdade; background: #fff; }
 .site-footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.3rem; }
-.development-credit { display: flex; align-items: center; gap: .8rem; color: #365466; font-size: .875rem; }
+.development-credit { display: flex; align-items: center; gap: .85rem; color: #365466; font-size: .875rem; line-height: 1.4; }
 .development-credit img { flex-shrink: 0; object-fit: contain; }
-.development-credit strong { display: block; color: var(--navy); }
-.home-hero-copy .development-credit { margin-top: 1.5rem; }
+.development-credit-text { display: grid; gap: .12rem; }
+.development-credit-label { font-size: .75rem; }
+.development-credit strong { color: var(--navy); font-size: .95rem; }
+.home-hero-copy .development-credit { margin-top: 1.65rem; padding-top: 1rem; border-top: 1px solid #ccdade; max-width: 24rem; }
 .site-footer nav { flex-wrap: wrap; gap: .75rem 1.4rem; font-size: .875rem; color: #365466; }
 .site-footer a:hover { text-decoration: underline; text-underline-offset: .2em; }
 
