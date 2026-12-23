@@ -1,3 +1,4 @@
+import DevelopmentCredit from "./components/development-credit";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
@@ -62,7 +63,7 @@ export default function RootLayout({
         {children}
         <footer className="site-footer">
           <div className="site-footer-inner content-width">
-            <p>Pakistan IDF Atlas</p>
+            <DevelopmentCredit />
             <nav aria-label="Footer navigation">
               <Link href="/guide#manual">User manual</Link>
               <Link href="/guide#methods">Methods and sources</Link>

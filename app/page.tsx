@@ -1,3 +1,4 @@
+import DevelopmentCredit from "./components/development-credit";
 import Link from "next/link";
 import LegacyAtlasLinks from "./components/legacy-atlas-links";
 
@@ -13,6 +14,7 @@ export default function HomePage() {
             <Link className="site-button" href="/analysis" prefetch={false}>Open IDF analysis</Link>
             <Link className="site-button site-button-secondary" href="/guide">Read the guide</Link>
           </div>
+          <DevelopmentCredit />
         </div>
         <figure className="home-map">
           {/* The coverage image is rendered from the district boundaries bundled with the Atlas. */}

@@ -227,8 +227,11 @@
 .site-not-found .site-actions { margin-top: 1.3rem; }
 
 .site-footer { border-top: 1px solid #ccdade; background: #fff; }
-.site-footer-inner { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: 1.3rem; }
-.site-footer p { font: 700 1.125rem/1.2 Georgia, serif; }
+.site-footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.3rem; }
+.development-credit { display: flex; align-items: center; gap: .8rem; color: #365466; font-size: .875rem; }
+.development-credit img { flex-shrink: 0; object-fit: contain; }
+.development-credit strong { display: block; color: var(--navy); }
+.home-hero-copy .development-credit { margin-top: 1.5rem; }
 .site-footer nav { flex-wrap: wrap; gap: .75rem 1.4rem; font-size: .875rem; color: #365466; }
 .site-footer a:hover { text-decoration: underline; text-underline-offset: .2em; }
 
@@ -240,7 +243,7 @@
   .home-hero-copy h1 { max-width: 16ch; }
   .home-workflow-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem 0; }
   .guide-navigation { position: static; }
-  .site-footer-inner { flex-direction: column; }
+  .site-footer-inner { flex-direction: column; align-items: flex-start; }
   .analysis-main :is(#source, #boundary, #curves, #report, #idf-results) { scroll-margin-top: 8rem; }
 }
 
