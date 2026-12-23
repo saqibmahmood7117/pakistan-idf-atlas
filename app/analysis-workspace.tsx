@@ -1606,15 +1606,27 @@ function PrecipitationSeriesChart({
   interval,
   dataset,
   location,
+  calendar,
 }: {
   records: PrecipitationPlotRecord[];
   resolution: OnlineTemporalResolution;
   interval: PrecipitationPlotInterval;
   dataset: string;
   location: string;
+  calendar?: string;
 }) {
-  const aggregated = aggregatePrecipitationForPlot(records, interval),
-    plotted = peakPreservingPrecipitationPlot(aggregated),
+  const annual = interval === "annual"
+    ? annualRainfallSummary(records, { calendar, hourlyIntervalEnding: resolution === "hourly" })
+    : null;
+  const meanAnnualMm = annual?.meanMm ?? null;
+  const aggregated = annual && !annual.error
+    ? annual.years.flatMap(row => row.totalMm === null ? [] : [{
+        timestamp: `${row.year}-01-01T00:00`,
+        precipitationMm: row.totalMm,
+        sourceIntervals: row.validIntervals,
+      }])
+    : aggregatePrecipitationForPlot(records, interval);
+  const plotted = peakPreservingPrecipitationPlot(aggregated),
     reduced = plotted.length < aggregated.length,
     width = 980,
     height = 430,
@@ -1769,6 +1781,26 @@ function PrecipitationSeriesChart({
             </rect>
           );
         })}
+        {annual && (
+          <g fontSize="13" fontWeight="700" fill="#984116">
+            {meanAnnualMm !== null && (
+              <>
+                <line x1={margin.left} x2={width - margin.right}
+                  y1={y(meanAnnualMm)} y2={y(meanAnnualMm)}
+                  stroke="#b45322" strokeWidth="2.5" strokeDasharray="8 5">
+                  <title>Mean annual rainfall across complete source-calendar years</title>
+                </line>
+                <line x1={margin.left} x2={margin.left + 24} y1="16" y2="16"
+                  stroke="#b45322" strokeWidth="2.5" strokeDasharray="8 5" />
+              </>
+            )}
+            <text x={margin.left + (meanAnnualMm === null ? 0 : 32)} y="20">
+              {meanAnnualMm === null
+                ? "Mean annual rainfall unavailable without a complete year"
+                : `Mean annual rainfall · ${formatAmount(meanAnnualMm)} mm/year (${annual.completeYears.length} complete years)`}
+            </text>
+          </g>
+        )}
         {xTickIndexes.map((index) => {
           const point = plotted[index];
           if (!point) return null;
@@ -8019,6 +8051,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                   interval={cmipPlotInterval}
                   dataset={`NASA NEX-GDDP-CMIP6 · ${cmipModelLabel} · ${CMIP6_SCENARIOS[cmipScenario].label} · ${cmipPeriod} · ${cmipQdmReady ? "daily QDM corrected" : "raw"}`}
                   location={cmipPlotLocation}
+                  calendar={cmipMetadata?.sourceCalendar}
                 />
               </section>
             )}
