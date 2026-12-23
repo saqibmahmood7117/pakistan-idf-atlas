@@ -8378,7 +8378,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                 </button>
               )}
             </div>
-            <p className="report-note">Permanent default: your Districts.zip, with 161 named source units and province/source groupings. The Kashmir area is the single combined unit supplied in your file. FATA and other historical classifications are retained, without inventing later district splits. Two self-intersecting rings were repaired for reliable polygon operations. <a href="/data/Districts.zip" download>Download original map ZIP</a> · <a href={DEFAULT_DISTRICT_BOUNDARY.url} download>Download active GeoJSON</a> · <a href="/data/uploaded-districts-manifest.json">Source and repair audit</a>.</p>
+            <p className="report-note">Permanent default: your Districts.zip, with 161 named source units and province/source groupings. The Kashmir area is the single combined unit supplied in your file. The province picker includes legacy FATA agencies and Frontier Regions under Khyber Pakhtunkhwa. The map retains their original names and polygons. Two self-intersecting rings were repaired for reliable polygon operations. <a href="/data/Districts.zip" download>Download original map ZIP</a> · <a href={DEFAULT_DISTRICT_BOUNDARY.url} download>Download active GeoJSON</a> · <a href="/data/uploaded-districts-manifest.json">Source and repair audit</a>.</p>
             <BoundaryMap
               key={boundary}
               geo={geo}

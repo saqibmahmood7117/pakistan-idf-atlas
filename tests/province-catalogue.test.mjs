@@ -14,7 +14,11 @@ const flat=c=>typeof c[0]==='number'?[c]:c.flatMap(flat);
 test('the permanent uploaded map and catalogue contain the same 161 unique source units',()=>{
  const names=Object.values(PAKISTAN_DISTRICT_GROUPS).flat();assert.equal(names.length,161);assert.equal(map.features.length,161);assert.equal(new Set(names.map(normalizeBoundaryName)).size,161);
  const shapes=new Set(map.features.map(f=>normalizeBoundaryName(f.properties.adm2_name)));assert.ok(names.every(n=>shapes.has(normalizeBoundaryName(n))));
- assert.ok(PAKISTAN_DISTRICT_GROUPS['Khyber Pakhtunkhwa'].includes('Peshawar'));assert.equal(PAKISTAN_DISTRICT_GROUPS['Kashmir (disputed; source unit)'].length,1);assert.equal(PAKISTAN_DISTRICT_GROUPS['FATA (source grouping)'].length,13);
+ assert.ok(PAKISTAN_DISTRICT_GROUPS['Khyber Pakhtunkhwa'].includes('Peshawar'));assert.equal(PAKISTAN_DISTRICT_GROUPS['Kashmir (disputed; source unit)'].length,1);assert.equal(PAKISTAN_DISTRICT_GROUPS['FATA (source grouping)'], undefined);
+ const formerFata = map.features.filter(feature => feature.properties.PROVINCE.trim().toUpperCase() === 'FATA');
+ assert.equal(formerFata.length, 13);
+ const kpk = new Set(PAKISTAN_DISTRICT_GROUPS['Khyber Pakhtunkhwa'].map(normalizeBoundaryName));
+ assert.ok(formerFata.every(feature => kpk.has(normalizeBoundaryName(feature.properties.adm2_name))));
 });
 test('the original ZIP is retained, source identifiers are unique despite repeated OBJECTIDs, and provenance is uploaded-map specific',()=>{
  const hash=createHash('sha256').update(archive).digest('hex');assert.equal(hash,manifest.archiveSha256);assert.equal(hash,DEFAULT_DISTRICT_BOUNDARY.archiveSha256);
