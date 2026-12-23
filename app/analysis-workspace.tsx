@@ -1534,7 +1534,8 @@ const REPORT_EXPORT_CSS = `
 @media(max-width:700px){.evidence-classes{grid-template-columns:1fr}}
 @media print{.evidence-classes>div{break-inside:avoid}}
 `;
-const allDistricts = Object.values(PAKISTAN_DISTRICT_GROUPS).flat();
+const nationwideDistricts = Object.values(PAKISTAN_DISTRICT_GROUPS).flat();
+const kpkDistricts = PAKISTAN_DISTRICT_GROUPS["Khyber Pakhtunkhwa"];
 function save(blob: Blob, name: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -3058,7 +3059,8 @@ function BoundaryMap({
   );
 }
 
-export default function AnalysisWorkspace() {
+export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boolean }) {
+  const allDistricts = kpkOnly ? kpkDistricts : nationwideDistricts;
   const pathname = usePathname();
   const router = useRouter();
   const sourceRankingOpen = pathname === "/source-ranking";
@@ -5371,7 +5373,7 @@ export default function AnalysisWorkspace() {
     }
   }
   function chooseDistrict(value: string, lock = true) {
-    if (manualObservedLoaded) return;
+    if (manualObservedLoaded || (kpkOnly && !kpkDistricts.includes(value))) return;
     setDistrict(value);
     setMapSelection(value);
     setDistrictLocked(lock);
@@ -5436,7 +5438,8 @@ export default function AnalysisWorkspace() {
     }
   }
   function chooseBoundaryFeature(value: string) {
-    if (manualObservedLoaded) return;
+    if (manualObservedLoaded || (kpkOnly && boundaryLevel === "district" &&
+      !kpkDistricts.some(name => normalizeBoundaryName(name) === normalizeBoundaryName(value)))) return;
     setDistrictLocked(true);
     setMapSelection(value);
     if (boundaryLevel === "district") {
@@ -6973,7 +6976,7 @@ export default function AnalysisWorkspace() {
                       onChange={(e) => setName(e.target.value)}
                     />
                   </label>
-                  <DistrictSelector district={district} onChange={chooseDistrict} disabled={manualObservedLoaded} />
+                  <DistrictSelector kpkOnly={kpkOnly} district={district} onChange={chooseDistrict} disabled={manualObservedLoaded} />
                   <label>
                     Custom start date
                     <input
@@ -7052,7 +7055,7 @@ export default function AnalysisWorkspace() {
                       onChange={(e) => setName(e.target.value)}
                     />
                   </label>
-                  <DistrictSelector district={district} onChange={chooseDistrict} disabled={manualObservedLoaded} />
+                  <DistrictSelector kpkOnly={kpkOnly} district={district} onChange={chooseDistrict} disabled={manualObservedLoaded} />
                   <label>
                     Custom start date
                     <input
@@ -7271,7 +7274,7 @@ export default function AnalysisWorkspace() {
                         : isDailyGridSource(onlineSource) ? "This connection supports daily precipitation at the selected coordinates." : "This public IMERG connection is daily. NASA's native 30-minute archive requires authenticated access."}
                 </small>
               </label>
-              <DistrictSelector district={district} onChange={chooseDistrict} disabled={onlineBusy || spatialMode === "point"} />
+              <DistrictSelector kpkOnly={kpkOnly} district={district} onChange={chooseDistrict} disabled={onlineBusy || spatialMode === "point"} />
               <label>
                 Start date
                 <input
@@ -7675,7 +7678,7 @@ export default function AnalysisWorkspace() {
                   ))}
                 </select>
               </label>
-              <DistrictSelector district={district} onChange={chooseDistrict} disabled={cmipBusy} />
+              <DistrictSelector kpkOnly={kpkOnly} district={district} onChange={chooseDistrict} disabled={cmipBusy} />
             </div>
             <div className="projection-summary">
               <div>
