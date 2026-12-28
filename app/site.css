@@ -259,3 +259,5 @@
 @media print {
   .site-header, .site-footer, .site-skip-link { display: none !important; }
 }
+
+.boundary-map path.kpk:not(:hover) { fill: #29ceb1; }

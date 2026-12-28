@@ -3049,7 +3049,7 @@ function BoundaryMap({
             <path
               key={i}
               d={mapData.paths[i]}
-              className={matched ? "selected" : ""}
+              className={matched ? "selected" : ["Khyber Pakhtunkhwa", "FATA (source grouping)"].includes(String(f.properties?.adm1_name)) ? "kpk" : ""}
               aria-label={matched ? `Selected district: ${selected}` : n}
               onPointerEnter={() => {
                 if (dragRef.current) return;

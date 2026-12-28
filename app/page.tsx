@@ -1,4 +1,4 @@
-import { ATLAS_NAME, ATLAS_REGION } from "../lib/atlas-brand";
+import { ATLAS_REGION } from "../lib/atlas-brand";
 import DevelopmentCredit from "./components/development-credit";
 import Link from "next/link";
 import LegacyAtlasLinks from "./components/legacy-atlas-links";
@@ -20,8 +20,8 @@ export default function HomePage() {
         <figure className="home-map">
           {/* The coverage image is rendered from the district boundaries bundled with the Atlas. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/pakistan-district-coverage.webp" width={1526} height={1296} alt={`District boundaries used by ${ATLAS_NAME}`} fetchPriority="high" />
-          <figcaption><strong>District coverage</strong><span>161 boundary units in the Atlas dataset</span></figcaption>
+          <img src="/images/kpk-coverage.webp" width={1545} height={1311} alt="Pakistan with Khyber Pakhtunkhwa highlighted in turquoise" fetchPriority="high" />
+          <figcaption><strong>Khyber Pakhtunkhwa</strong><span>39 boundary units highlighted</span></figcaption>
         </figure>
       </section>
 
