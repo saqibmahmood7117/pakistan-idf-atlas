@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ATLAS_NAME } from "../lib/atlas-brand";
 import { usePathname, useRouter } from "next/navigation";
 import IdfChartDownload from "./components/idf-chart-download";
 import PrecipitationSourceComparison from "./components/precipitation-source-comparison";
@@ -9630,7 +9631,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
       <section id="report" className="content-width report">
 
         <div className="print-header">
-          Pakistan IDF Atlas · Intensity-Duration-Frequency Technical Report
+          {ATLAS_NAME} · Intensity-Duration-Frequency Technical Report
         </div>
         <div className="print-footer">
           {reportId} · Generated {reportDate}
@@ -9640,7 +9641,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
           <div>
             <div className="report-brand">
               <span className="report-brand-mark">◆</span>
-              <span>Pakistan IDF Atlas</span>
+              <span>{ATLAS_NAME}</span>
             </div>
             <p className="eyebrow">Precipitation frequency analysis</p>
           </div>

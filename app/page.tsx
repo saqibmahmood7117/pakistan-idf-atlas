@@ -1,3 +1,4 @@
+import { ATLAS_NAME, ATLAS_REGION } from "../lib/atlas-brand";
 import DevelopmentCredit from "./components/development-credit";
 import Link from "next/link";
 import LegacyAtlasLinks from "./components/legacy-atlas-links";
@@ -8,7 +9,7 @@ export default function HomePage() {
       <LegacyAtlasLinks />
       <section className="home-hero content-width" id="top" aria-labelledby="home-title">
         <div className="home-hero-copy">
-          <h1 id="home-title">Rainfall frequency analysis for Pakistan</h1>
+          <h1 id="home-title">Rainfall frequency analysis for {ATLAS_REGION}</h1>
           <p>Develop intensity–duration–frequency (IDF) curves from rain gauge records, online precipitation, and CMIP6 climate projections.</p>
           <div className="site-actions">
             <Link className="site-button" href="/analysis" prefetch={false}>Open IDF analysis</Link>
@@ -19,7 +20,7 @@ export default function HomePage() {
         <figure className="home-map">
           {/* The coverage image is rendered from the district boundaries bundled with the Atlas. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/pakistan-district-coverage.webp" width={1526} height={1296} alt="District boundaries used by Pakistan IDF Atlas" fetchPriority="high" />
+          <img src="/images/pakistan-district-coverage.webp" width={1526} height={1296} alt={`District boundaries used by ${ATLAS_NAME}`} fetchPriority="high" />
           <figcaption><strong>District coverage</strong><span>161 boundary units in the Atlas dataset</span></figcaption>
         </figure>
       </section>

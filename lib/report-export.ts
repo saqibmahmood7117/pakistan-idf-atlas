@@ -1,3 +1,5 @@
+import { ATLAS_NAME } from "./atlas-brand.ts";
+
 /** Browser-only report export. Loaded on demand so Word code stays out of initial rendering. */
 export function escapeReportText(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -40,7 +42,7 @@ export async function embedReportFigures(root: HTMLElement): Promise<void> {
 }
 
 export const REPORT_LAYOUT_CSS = `
-@page{size:A4;margin:18mm 15mm;@top-left{content:"PAKISTAN IDF ATLAS / TECHNICAL ASSESSMENT";font:7pt Arial,sans-serif;color:#607681}@bottom-left{content:"Source, method and limitations form part of this assessment";font:7pt Arial,sans-serif;color:#607681}}
+@page{size:A4;margin:18mm 15mm;@top-left{content:"${ATLAS_NAME.toUpperCase()} / TECHNICAL ASSESSMENT";font:7pt Arial,sans-serif;color:#607681}@bottom-left{content:"Source, method and limitations form part of this assessment";font:7pt Arial,sans-serif;color:#607681}}
 .report{font-family:Arial,Helvetica,sans-serif}.report p,.report li{font-size:10.5pt;line-height:1.6}
 .report h1{letter-spacing:-.025em}.report h2{font-size:19pt}.report h3{font-size:13pt}
 .equation-explanation{padding:12px 0;border-bottom:1px solid #d9e3e5}.equation-explanation code{font:10pt/1.6 Georgia,serif;overflow-wrap:anywhere}.equation-help{margin-top:14px;color:#405966;font-size:12px;line-height:1.6}.equation-help summary{cursor:pointer;color:#0f766e;font-weight:700}.report td{text-align:left;overflow-wrap:anywhere}.report-idf-table td{text-align:right;font-variant-numeric:tabular-nums}
@@ -164,7 +166,7 @@ export async function buildWordReport(root: HTMLElement, title: string): Promise
   }
   const children = await walk(root);
   return Packer.toBlob(new Document({
-    title, creator: "Pakistan IDF Atlas", description: "Technical analysis record generated from the active Atlas selection",
+    title, creator: ATLAS_NAME, description: "Technical analysis record generated from the active Atlas selection",
     styles: { default: {
       document: { run: { font: "Calibri", size: 21, color: "263E4A" }, paragraph: { spacing: { line: 280 } } },
       heading1: { run: { font: "Calibri", bold: true, size: 44, color: "173B5C" } },
@@ -172,7 +174,7 @@ export async function buildWordReport(root: HTMLElement, title: string): Promise
       heading3: { run: { font: "Calibri", bold: true, size: 25, color: "0F766E" } },
     } },
     sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1020, bottom: 1020, left: 850, right: 850 } } },
-      headers: { default: new Header({ children: [paragraph("PAKISTAN IDF ATLAS  /  TECHNICAL REPORT")] }) },
+      headers: { default: new Header({ children: [paragraph(`${ATLAS_NAME.toUpperCase()}  /  TECHNICAL REPORT`)] }) },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: ["Page ", PageNumber.CURRENT, " of ", PageNumber.TOTAL_PAGES] })] })] }) }, children,
     }],
   }));

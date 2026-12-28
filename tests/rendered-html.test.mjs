@@ -198,17 +198,20 @@ test("renders distinct pages and links across the Atlas website", async () => {
     return response.text();
   }
   const home = await page("/");
-  assert.match(home, /<title>Pakistan IDF Atlas<\/title>/);
-  assert.match(home, /Rainfall frequency analysis for Pakistan/);
+  assert.match(home, /<title>Khyber Pakhtunkhwa IDF Atlas<\/title>/);
+  assert.match(home.replaceAll("<!-- -->", ""), /Rainfall frequency analysis for Khyber Pakhtunkhwa/);
   assert.match(home, /href="\/analysis"/);
   assert.match(home, /aria-current="page"[^>]*href="\/"|href="\/"[^>]*aria-current="page"/);
   assert.doesNotMatch(home, /id="report"/);
   const ranking = await page("/source-ranking");
-  assert.match(ranking, /<title>Source ranking \| Pakistan IDF Atlas<\/title>/);
+  assert.match(ranking, /<title>Source ranking \| Khyber Pakhtunkhwa IDF Atlas<\/title>/);
   assert.match(ranking, /Precipitation source ranking/);
   assert.doesNotMatch(ranking, /id="idf-results"/);
   const guide = await page("/guide");
   assert.match(guide, /Guide and downloads/);
+  for (const pageHtml of [home, ranking, guide]) {
+    assert.match(pageHtml, /<span>Khyber Pakhtunkhwa IDF Atlas<\/span>/);
+  }
   assert.match(guide, /href="\/downloads\/Pakistan-IDF-Atlas-User-Manual\.pdf"/);
   assert.match(await page("/missing-atlas-page", 404), /Page not found/);
 });
@@ -239,7 +242,7 @@ test("renders the report and controls on the IDF analysis route", async () => {
     /^text\/html\b/i,
   );
   const html = await response.text();
-  assert.match(html, /<title>IDF analysis \| Pakistan IDF Atlas<\/title>/);
+  assert.match(html, /<title>IDF analysis \| Khyber Pakhtunkhwa IDF Atlas<\/title>/);
   assert.match(html, /Professional technical report/);
   assert.match(html, /Executive summary/);
   assert.match(html, /What the assessment tells you/);
@@ -327,7 +330,7 @@ test("renders the report and controls on the IDF analysis route", async () => {
   assert.match(source, /Disabled for uploaded observations/);
   assert.match(source, /District selection and district-boundary averaging are disabled/);
   assert.match(source, /disabled=\{manualObservedLoaded\}/);
-  assert.match(source, /if\s*\(manualObservedLoaded\)\s*return/);
+  assert.match(source, /if\s*\(manualObservedLoaded\s*\|\|\s*\(kpkOnly && !kpkDistricts\.includes\(value\)\)\)\s*return/);
   assert.match(source, /selectionDisabled=\{manualObservedLoaded\}/);
   assert.match(source, /districtLocked/);
   assert.match(source, /setDistrictLocked\(true\)/);

@@ -1,5 +1,6 @@
 "use client";
 
+import { ATLAS_NAME } from "../../lib/atlas-brand";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -20,7 +21,7 @@ export default function SiteHeader() {
           <Link className="brand" href="/">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="brand-icon" src="/images/idf-curve-logo.png" width={44} height={44} alt="" />
-            <span>Pakistan IDF Atlas</span>
+            <span>{ATLAS_NAME}</span>
           </Link>
           <nav aria-label="Main navigation">
             {pages.map(([href, label]) => <Link key={href} href={href} prefetch={false}

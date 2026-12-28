@@ -1,3 +1,4 @@
+import { ATLAS_NAME, ATLAS_REGION } from "../lib/atlas-brand";
 import DevelopmentCredit from "./components/development-credit";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
@@ -27,21 +28,21 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     deploymentHost ? `https://${deploymentHost}` : "http://localhost:3000",
   ),
-  title: { default: "Pakistan IDF Atlas", template: "%s | Pakistan IDF Atlas" },
-  description: "Observed and live online precipitation extraction, stationary and nonstationary IDF curves, uncertainty, and source metadata for Pakistan.",
+  title: { default: ATLAS_NAME, template: `%s | ${ATLAS_NAME}` },
+  description: `Develop rainfall intensity–duration–frequency curves for ${ATLAS_REGION} using gauge records, online precipitation data and CMIP6 projections.`,
   openGraph: {
     type: "website",
-    title: "Pakistan IDF Atlas",
+    title: ATLAS_NAME,
     description:
-      "Observed, online and CMIP6 rainfall analysis for stationary and nonstationary IDF curves across Pakistan.",
-    images: [{ url: "/og.png", width: 1672, height: 941, alt: "Pakistan IDF Atlas" }],
+      `Observed, online and CMIP6 rainfall analysis for stationary and nonstationary IDF curves across ${ATLAS_REGION}.`,
+    images: [{ url: "/images/idf-curve-logo.png", width: 1254, height: 1254, alt: ATLAS_NAME }],
   },
   twitter: {
-    card: "summary_large_image",
-    title: "Pakistan IDF Atlas",
+    card: "summary",
+    title: ATLAS_NAME,
     description:
-      "Observed, online and CMIP6 rainfall analysis for stationary and nonstationary IDF curves across Pakistan.",
-    images: ["/og.png"],
+      `Observed, online and CMIP6 rainfall analysis for stationary and nonstationary IDF curves across ${ATLAS_REGION}.`,
+    images: ["/images/idf-curve-logo.png"],
   },
   icons: {
     icon: { url: "/images/idf-curve-logo.png", type: "image/png" },
