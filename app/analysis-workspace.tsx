@@ -3240,7 +3240,13 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
     ),
     [mapSelection, setMapSelection] = useState("Peshawar"),
     [districtLocked, setDistrictLocked] = useState(false);
-  const cmipBusy = cmipRetrievalMode !== null;
+  const [batch, setBatch] = useState<{
+    key: string;
+    models: (typeof CMIP6_MODELS)[number][];
+    phase: "future" | "baseline" | "store" | "skip";
+    failures: string[];
+  } | null>(null);
+  const cmipBusy = cmipRetrievalMode !== null || !!batch;
   const input = useRef<HTMLInputElement>(null),
     hourlyInput = useRef<HTMLInputElement>(null),
     covariateInput = useRef<HTMLInputElement>(null),
@@ -3564,7 +3570,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
     cmipModelLabel = cmipModel,
     currentCmipDataKey = [
       cmipSelectionMode,
-      cmipModelLabel,
+      batch ? selectedCmipModel : cmipModelLabel,
       cmipScenario,
       cmipPeriod,
       currentCmipSpatialKey,
@@ -3724,11 +3730,12 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
       method === "gev" &&
       cmipImportedModels.length >= 3 &&
       Boolean(cmipImportedProfile),
-    cmipResultsReady = cmipDataReady || cmipImportedReady,
+
     cmipRecommendedStored = PAKISTAN_IDF_ENSEMBLE_MODELS.filter((model) =>
       cmipActiveEnsembleModels.some((item) => item.model === model),
     ).length,
     cmipEnsembleRows = multiModelEnvelope(cmipActiveEnsembleModels),
+    cmipResultsReady = cmipSelectionMode === "ensemble" ? cmipEnsembleRows.some(row => row.method === method) : cmipDataReady,
     cmipPlotRecords: PrecipitationPlotRecord[] = (cmipQdmReady
       ? cmipCorrectedQc.records
       : cmipQc.records
@@ -3949,6 +3956,8 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
         : sourceTab === "cmip6"
           ? cmipImportedReady && cmipImportedWorkbook
             ? `Imported bias-corrected CMIP6 ensemble · ${cmipImportedWorkbook.locationName} · ${CMIP6_SCENARIOS[cmipScenario].label} · ${cmipPeriod} · ${cmipImportedModels.length} models · ${cmipReferenceLabel} · ${cmipDailyScaling ? "daily duration scaling" : "24-hour only"}`
+          : cmipSelectionMode === "ensemble"
+            ? [cmipModelLabel, CMIP6_SCENARIOS[cmipScenario].label, cmipPeriod, cmipReferenceLabel, cmipActiveEnsembleModels.length + " stored models"].join(" · ")
           : cmipDataReady
             ? cmipMetadata
               ? `NASA NEX-GDDP-CMIP6 · ${cmipMetadata.model} · ${CMIP6_SCENARIOS[cmipScenario].label} · ${cmipMetadata.member} · ${cmipPeriod} · ${cmipQdmReady ? `${cmipQdm.method} · ${cmipReferenceLabel}` : "raw GCM"} · ${spatialMode === "district" ? `district grid-cell mean · ${district}` : `point · ${coordinateValid ? `${coordinateLat.toFixed(5)}, ${coordinateLon.toFixed(5)}` : "coordinates required"}`}`
@@ -4640,10 +4649,17 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
   }
   async function retrieveCmipPrecipitation() {
     if (cmipRetrieval.current) return;
-    if (cmipSelectionMode !== "individual") {
-      setCmipDataMessage(
-        "Direct retrieval fits one GCM at a time. Choose Individual GCM model, retrieve and fit each model, then calculate the multi-model median from model-specific return levels.",
-      );
+    if (cmipSelectionMode === "ensemble" && !batch) {
+      const models = PAKISTAN_IDF_ENSEMBLE_MODELS.filter(model =>
+        !cmipActiveEnsembleModels.some(item => item.model === model));
+      if (!models.length) return;
+      setCmipModel(models[0]);
+      setCmipMember("auto");
+      setCmipHistoricalLoadedKey("");
+      setCmipLoadedKey("");
+      setCmipArchiveOptInFor(null);
+      setShowCmipPrecipitationPlot(false);
+      setBatch({ key: currentCmipEnsembleKey, models, phase: "future", failures: [] });
       return;
     }
     if (spatialMode === "point" && !cmipCoordinateReady) {
@@ -4800,6 +4816,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
       setCmipMetadata(metadata);
       setCmipLoadedKey(currentCmipDataKey);
       setCmipPlotInterval(records.length > 365 ? "annual-maxima" : "native");
+      if (batch) return true;
       setShowCmipPrecipitationPlot(true);
       setCmipProgress(100);
       setCmipDataMessage(
@@ -4826,7 +4843,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
   }
   async function retrieveHistoricalCmipForBiasCorrection() {
     if (cmipRetrieval.current) return;
-    if (cmipSelectionMode !== "individual") {
+    if (!batch && cmipSelectionMode !== "individual") {
       setCmipHistoricalMessage("Select an individual GCM before retrieving its matching historical series.");
       return;
     }
@@ -4994,6 +5011,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
       setCmipHistoricalLoadedKey(cmipHistoricalKeyForMember(catalogue.selectedMember));
       setCmipProgress(100);
       setCmipHistoricalMessage(`Historical comparison ready for ${spatialMode === "district" ? `${district} district spatial series` : "the project grid cell"}: ${matched.years.length} common eligible years; ${referenceCount} reference annual maxima. ${audit.correctionOrder} Correction is applied when a matching future series is available.${recovery ? ` ${completedYears} historical GCM years ready${recovery}.` : ""} ${shouldUseEra5 ? "This is reanalysis-corrected, not gauge-corrected." : ""}`);
+      return true;
     } catch (error) {
       const cancelled = controller.signal.aborted;
       controller.abort();
@@ -5425,7 +5443,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
   }
   function storeCorrectedCmipModel() {
     if (
-      cmipSelectionMode !== "individual" ||
+      (!batch && cmipSelectionMode !== "individual") ||
       !cmipValidatedRows.length ||
       !cmipQdmReady
     )
@@ -5447,6 +5465,43 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
       },
     ]);
   }
+  // Wait for the selected realization and QDM fits to update between stages.
+  useEffect(() => {
+    if (!batch || cmipRetrieval.current) return;
+    if (batch.key !== currentCmipEnsembleKey || sourceTab !== "cmip6" ||
+        cmipSelectionMode !== "ensemble" || selectedCmipModel !== batch.models[0]) {
+      setBatch(null);
+      setCmipDataMessage("Ensemble stopped because the selection changed.");
+      return;
+    }
+    if (batch.phase === "future" || batch.phase === "baseline") {
+      const future = batch.phase === "future";
+      const request = future ? retrieveCmipPrecipitation() : retrieveHistoricalCmipForBiasCorrection();
+      void request.then(ok => setBatch(active => active === batch ? {
+        ...batch, phase: ok ? (future ? "baseline" : "store") : "skip",
+      } : active));
+      return;
+    }
+    const valid = batch.phase === "store" && cmipDataReady && cmipQdmReady &&
+      cmipValidatedRows.some(row => row.method === method);
+    if (valid) storeCorrectedCmipModel();
+    const failures = valid ? batch.failures : [...batch.failures, selectedCmipModel];
+    const models = batch.models.slice(1);
+    setCmipHistoricalLoadedKey("");
+    setCmipLoadedKey("");
+    setCmipMember("auto");
+    if (models.length) {
+      setCmipModel(models[0]);
+      setBatch({ ...batch, models, failures, phase: "future" });
+    } else {
+      setBatch(null);
+      const count = cmipActiveEnsembleModels.length + Number(valid);
+      setCmipDataMessage("Retrieval finished. " + count + " models stored. " +
+        (failures.length ? "Skipped: " + failures.join(", ") + ". Retry to retrieve missing models." : ""));
+      setCmipHistoricalMessage("Each stored model uses its own corrected return levels. At least three matching fits are required.");
+    }
+  }, [batch, currentCmipEnsembleKey, sourceTab, cmipSelectionMode, selectedCmipModel]);
+
   function selectNextPakistanEnsembleModel() {
     const next = PAKISTAN_IDF_ENSEMBLE_MODELS.find(
       (model) =>
@@ -7741,7 +7796,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
               <div>
                 <span>NASA realization</span>
                 <strong>
-                  {cmipMetadata?.member ??
+                  {cmipSelectionMode === "ensemble" ? "Matched per model" : cmipMetadata?.member ??
                     (cmipMember === "auto"
                       ? "Checked automatically"
                       : cmipMember)}
@@ -7749,6 +7804,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                 <small>
                   {cmipImportedReady
                     ? `${cmipImportedModels.length} bias-corrected models · 24-hour return levels`
+                    : cmipSelectionMode === "ensemble" ? cmipActiveEnsembleModels.length + " models stored"
                     : cmipDataReady
                     ? `${cmipQc.records.length.toLocaleString()} accepted daily values · ${cmipStationarity.n} eligible maxima`
                     : "No sample multiplier · IDF remains blank until data are retrieved"}
@@ -7761,11 +7817,11 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                 <strong>{SOURCE_META.cmip6.accessLabel}</strong>
                 <small>{SOURCE_META.cmip6.accessMode}</small>
                 <small>To resume, select the same model, scenario, realization and location. LangGraph checks for saved years and requests only the missing rainfall from NASA. Progress shows how many years came from this browser or the server.</small>
-                <label className="cmip-browser-archive">
+                {cmipSelectionMode === "ensemble" ? <small>Retrieve missing models from the recommended set of 10, one at a time. Each uses compact future and historical subsets and monthly QDM. The median and P10–P90 range require at least three valid fits.</small> : <label className="cmip-browser-archive">
                   <input type="checkbox" checked={cmipBrowserArchive} disabled={cmipBusy}
                     onChange={event => setCmipArchiveOptInFor(event.target.checked ? cmipArchiveSelection : null)} />
                   For the next retrieval only, allow full NASA file downloads if compact subsets fail (about 200 MB per year)
-                </label>
+                </label>}
               </div>
               <div className="source-download-actions">
                 <button
@@ -7774,16 +7830,17 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                   onClick={retrieveCmipPrecipitation}
                   disabled={
                     cmipBusy ||
-                    cmipSelectionMode !== "individual" ||
+                    (cmipSelectionMode === "ensemble" && (cmipRecommendedStored === PAKISTAN_IDF_ENSEMBLE_MODELS.length ||
+                      (cmipBiasReference === "gauge" && (spatialMode === "district" || gaugeHistoricalQc.eligibleYears < 20)))) ||
                     (spatialMode === "point" && !cmipCoordinateReady) ||
                     (spatialMode === "district" && !matchedBoundaryFeature)
                   }
                 >
-                  {cmipRetrievalMode === "future"
+                  {batch ? "Retrieving " + selectedCmipModel + " · " + cmipProgress + "%" : cmipRetrievalMode === "future"
                     ? `Retrieving NASA data · ${cmipProgress}%`
                     : cmipSelectionMode === "individual"
                       ? "Retrieve GCM data & develop IDF"
-                      : "Choose an individual GCM"}
+                      : cmipRecommendedStored === 10 ? "All recommended models stored" : "Retrieve multi-model median"}
                 </button>
                 <a
                   href={SOURCE_META.cmip6.accessUrl}
@@ -7870,7 +7927,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                 <button type="button" onClick={retrieveHistoricalCmipForBiasCorrection} disabled={cmipBusy || cmipSelectionMode !== "individual" || (spatialMode === "point" ? !cmipCoordinateReady : !matchedBoundaryFeature) || (cmipBiasReference === "gauge" && (spatialMode === "district" || gaugeHistoricalQc.eligibleYears < 20))}>Retrieve historical GCM & bias-correction reference</button>
                 <button type="button" disabled={!cmipValidatedRows.length || cmipSelectionMode !== "individual" || !cmipQdmReady} onClick={storeCorrectedCmipModel}>Add QDM-corrected model to ensemble</button>
                 <button type="button" disabled={cmipBusy || cmipRecommendedStored >= PAKISTAN_IDF_ENSEMBLE_MODELS.length} onClick={selectNextPakistanEnsembleModel}>Select next recommended model</button>
-                <button type="button" disabled={!cmipActiveEnsembleModels.length} onClick={() => setCmipEnsembleModels(previous => previous.filter(item => item.selectionKey !== currentCmipEnsembleKey))}>Clear this location ensemble</button>
+                <button type="button" disabled={cmipBusy || !cmipActiveEnsembleModels.length} onClick={() => setCmipEnsembleModels(previous => previous.filter(item => item.selectionKey !== currentCmipEnsembleKey))}>Clear this location ensemble</button>
               </div>
               <div className="gcm-evidence-grid">
                 <div><span>Project location</span><strong>{spatialMode === "district" ? matchedBoundaryFeature ? `${district} district spatial series · ${matchedBoundaryIdentity?.code}` : "Load the selected district polygon" : cmipCoordinateReady ? `Verified project grid cell · ${coordinateLat.toFixed(5)}, ${coordinateLon.toFixed(5)}` : "Point coordinates inside the project coverage required"}</strong></div>
@@ -7878,7 +7935,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                 <div><span>Daily bias correction</span><strong>{cmipImportedReady ? `Precomputed and validated in workbook · ${cmipReferenceLabel}` : cmipQdmReady ? `12 monthly QDM groups · ${useEra5BiasReference ? "reanalysis-corrected" : "gauge-corrected"}` : `Pending historical + ${cmipReferenceLabel} comparison`}</strong></div>
                 <div><span>Sub-daily basis</span><strong>{cmipDailyScaling ? `Daily duration scaling · α = ${cmipScalingExponent} · derived sub-daily curves` : "Daily product · 24-hour results only"}</strong></div>
                 <div><span>Active ensemble</span><strong>{cmipActiveEnsembleModels.length} models stored · {cmipRecommendedStored}/10 recommended · minimum 3</strong></div>
-                <div><span>Record status</span><strong>{cmipImportedReady ? cmipImportedWorkbook?.validationStatus : cmipDataReady ? projectionEvidenceStatus(cmipStationarity.n, 500) : "Awaiting future GCM retrieval"}</strong></div>
+                <div><span>Record status</span><strong>{cmipImportedReady ? cmipImportedWorkbook?.validationStatus : cmipSelectionMode === "ensemble" ? (cmipResultsReady ? "Median ready" : "Minimum three valid models") : cmipDataReady ? projectionEvidenceStatus(cmipStationarity.n, 500) : "Awaiting future GCM retrieval"}</strong></div>
               </div>
               <p className="gcm-validation-message" role="status">{cmipHistoricalMessage || (spatialMode === "district"
                 ? "Retrieve the matching historical GCM and ERA5 daily series over the selected district for 1985–2014."
@@ -7931,7 +7988,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                   </div>
                 </details>
               )}
-              {cmipActiveEnsembleModels.length > 0 && <p className="gcm-validation-message">Stored models for this exact Pakistan point, SSP, period, reference and fitting method: {cmipActiveEnsembleModels.map(item => item.model).join(", ")}. Ensemble output reports the model median with 10th–90th percentile bounds and remains unavailable until at least three corrected models are stored.</p>}
+              {cmipActiveEnsembleModels.length > 0 && <p className="gcm-validation-message">Stored models for this location, SSP, period, reference and fitting method: {cmipActiveEnsembleModels.map(item => item.model).join(", ")}. Ensemble output reports the model median with 10th–90th percentile bounds and remains unavailable until at least three corrected models are stored.</p>}
             </section>
             <div
               className={`online-extraction-status ${cmipResultsReady && !cmipBusy ? "complete" : ""}`}
@@ -7943,8 +8000,10 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                     ? "Retrieving historical GCM and bias-correction reference"
                     : cmipBusy
                     ? "Retrieving annual NASA subsets"
-                    : cmipImportedReady
-                    ? "Bias-corrected CMIP6 ensemble imported"
+                    : cmipSelectionMode === "ensemble" && cmipResultsReady
+                    ? "Multi-model median ready"
+                    : cmipSelectionMode === "ensemble"
+                    ? "Multi-model retrieval"
                     : cmipDataReady
                     ? "Actual GCM precipitation fitted"
                     : cmipRaw.length
@@ -7959,7 +8018,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                 <>
                   <progress max="100" value={cmipProgress}>{cmipProgress}%</progress>
                   <div className="gcm-validation-actions">
-                    <button type="button" onClick={() => cmipRetrieval.current?.abort()}>Cancel retrieval</button>
+                    <button type="button" onClick={() => { cmipRetrieval.current?.abort(); if (batch) { setBatch(null); setCmipHistoricalLoadedKey(""); setCmipLoadedKey(""); setCmipDataMessage("Ensemble cancelled. Completed models are retained."); } }}>Cancel retrieval</button>
                   </div>
                 </>
               )}
@@ -9255,7 +9314,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                       " The current time of concentration is outside that range."}
                   </p>
                 </section>}
-                {!cmipImportedReady && PERIODS.some((T) => T > Math.max(1, activeStationarity.n)) && (
+                {!reportIsEnsemble && PERIODS.some((T) => T > Math.max(1, activeStationarity.n)) && (
                     <p className="validation-note">
                       <strong>Rare-event extrapolation:</strong> 250- and
                       500-year estimates extend far beyond the{" "}
@@ -9280,7 +9339,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                         ? "Enter valid latitude and longitude, then extract the online precipitation series."
                         : "Extract online precipitation for the active source, dates and spatial selection to calculate the IDF curves."
                       : cmipSelectionMode !== "individual"
-                        ? "Choose an individual GCM, then retrieve and fit it before forming a multi-model median."
+                        ? "Select Retrieve multi-model median to fit the recommended models. At least three corrected fits are required."
                         : "Retrieve the selected NASA GCM precipitation series to calculate IDF curves."}
               </div>
             )}
@@ -11488,7 +11547,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                     <td>
                       {cmipDataReady
                         ? `${cmipMetadata?.member ?? "Uploaded realization"} is fitted separately.`
-                        : "Choose an individual GCM and retrieve its NASA series."}
+                        : "Select Retrieve multi-model median to process the recommended models."}
                     </td>
                   </tr>
                   <tr>
