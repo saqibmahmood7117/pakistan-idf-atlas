@@ -1,3 +1,4 @@
+import CoordinateField from "./coordinate-field";
 import { useState } from 'react';
 import {
   STATION_CORRECTION_METHODS, STATION_MONTH_NAMES, stationCorrectionUsesDailyTotals,
@@ -93,14 +94,8 @@ export default function OnlineGaugeCorrection({ enabled, onEnable, gauge, onUplo
     {enabled && <>
       <p>Use daily rainfall totals from the station with matching accumulation windows. The Atlas retrieves the selected source at the gauge coordinates.</p>
       <div className="formgrid">
-        <label>Gauge latitude
-          <input type="number" min="-90" max="90" step="any" inputMode="decimal" value={latitude}
-            disabled={busy} onChange={event => onLatitude(event.target.value)} />
-        </label>
-        <label>Gauge longitude
-          <input type="number" min="-180" max="180" step="any" inputMode="decimal" value={longitude}
-            disabled={busy} onChange={event => onLongitude(event.target.value)} />
-        </label>
+        <CoordinateField label="Gauge latitude" axis="latitude" value={latitude} onChange={onLatitude} disabled={busy} />
+        <CoordinateField label="Gauge longitude" axis="longitude" value={longitude} onChange={onLongitude} disabled={busy} />
         <label>Station correction method
           <select value={method} disabled={busy} onChange={event => onMethod(event.target.value as StationCorrectionMethod)}>
             {Object.entries(STATION_CORRECTION_METHODS).map(([key, option]) => <option key={key} value={key}>{option.label}</option>)}

@@ -1,4 +1,5 @@
 "use client";
+import CoordinateField from "./components/coordinate-field";
 import Link from "next/link";
 import { ATLAS_NAME } from "../lib/atlas-brand";
 import { usePathname, useRouter } from "next/navigation";
@@ -8176,34 +8177,8 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
           </div>
           {spatialMode === "point" && !(sourceTab === "online" && onlineGaugeEnabled) && (
             <div className="coordinate-entry">
-              <label>
-                Latitude
-                <input
-                  type="number"
-                  min="-90"
-                  max="90"
-                  step="0.00001"
-                  inputMode="decimal"
-                  value={stationLat}
-                  onChange={(e) => setStationLat(e.target.value)}
-                  placeholder="e.g. 34.01500"
-                  disabled={onlineBusy || cmipBusy}
-                />
-              </label>
-              <label>
-                Longitude
-                <input
-                  type="number"
-                  min="-180"
-                  max="180"
-                  step="0.00001"
-                  inputMode="decimal"
-                  value={stationLon}
-                  onChange={(e) => setStationLon(e.target.value)}
-                  placeholder="e.g. 71.52500"
-                  disabled={onlineBusy || cmipBusy}
-                />
-              </label>
+              <CoordinateField label="Latitude" axis="latitude" value={stationLat} onChange={setStationLat} disabled={onlineBusy || cmipBusy} />
+              <CoordinateField label="Longitude" axis="longitude" value={stationLon} onChange={setStationLon} disabled={onlineBusy || cmipBusy} />
               {sourceTab === "cmip6" && (
                 <button
                   type="button"
@@ -9086,32 +9061,8 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                           onSelect={selectWatershedOutlet}
                         />
                         <div className="watershed-auto-grid">
-                          <label>
-                            Outlet latitude
-                            <input
-                              id="watershed-outlet-latitude"
-                              type="number"
-                              step="0.000001"
-                              value={watershedOutletLatitude}
-                              onChange={(event) =>
-                                setWatershedOutletLatitude(event.target.value)
-                              }
-                              placeholder="34.647370"
-                            />
-                          </label>
-                          <label>
-                            Outlet longitude
-                            <input
-                              id="watershed-outlet-longitude"
-                              type="number"
-                              step="0.000001"
-                              value={watershedOutletLongitude}
-                              onChange={(event) =>
-                                setWatershedOutletLongitude(event.target.value)
-                              }
-                              placeholder="72.035980"
-                            />
-                          </label>
+                          <CoordinateField label="Outlet latitude" axis="latitude" value={watershedOutletLatitude} onChange={setWatershedOutletLatitude} id="watershed-outlet-latitude" />
+                          <CoordinateField label="Outlet longitude" axis="longitude" value={watershedOutletLongitude} onChange={setWatershedOutletLongitude} id="watershed-outlet-longitude" />
                           <label>
                             MGHydro precision
                             <select

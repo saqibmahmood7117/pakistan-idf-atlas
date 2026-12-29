@@ -1,5 +1,6 @@
 "use client";
 
+import CoordinateField from "./coordinate-field";
 import { useEffect, useRef, useState } from "react";
 import ShapImportancePlot from "./shap-importance-plot";
 import ShapBeeswarmPlot from "./shap-beeswarm-plot";
@@ -210,14 +211,8 @@ export default function PrecipitationSourceComparison({
           <form className="panel source-ranking-settings" onSubmit={event => { event.preventDefault(); void run(); }}>
             <h2>Comparison settings</h2>
             <div className="source-comparison-fields">
-              <label>Gauge latitude
-                <input type="number" min="-90" max="90" step="any" required value={point.latitude} disabled={busy || uploading}
-                  onChange={event => updatePoint({ ...point, latitude: event.target.value })} />
-              </label>
-              <label>Gauge longitude
-                <input type="number" min="-180" max="180" step="any" required value={point.longitude} disabled={busy || uploading}
-                  onChange={event => updatePoint({ ...point, longitude: event.target.value })} />
-              </label>
+              <CoordinateField label="Gauge latitude" axis="latitude" value={point.latitude} onChange={value => updatePoint({ ...point, latitude: value })} required disabled={busy || uploading} />
+              <CoordinateField label="Gauge longitude" axis="longitude" value={point.longitude} onChange={value => updatePoint({ ...point, longitude: value })} required disabled={busy || uploading} />
               <label>Comparison start
                 <input type="date" value={dates.start} min={gauge[0].date} max={gauge.at(-1)?.date} disabled={busy}
                   onChange={event => { setDates({ ...dates, start: event.target.value }); clearResult(); }} />

@@ -261,3 +261,8 @@
 }
 
 .boundary-map path.kpk:not(:hover) { fill: #29ceb1; }
+
+.coordinate-field { min-width: 0; display: grid; gap: .45rem; align-content: start; }
+.coordinate-field input { width: 100%; min-width: 0; }
+.coordinate-field small { color: #476371; }
+.coordinate-field input[aria-invalid="true"] { border-color: #b45309; }
