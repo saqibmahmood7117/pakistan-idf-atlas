@@ -210,6 +210,8 @@ test("renders distinct pages and links across the Atlas website", async () => {
   const guide = await page("/guide");
   assert.match(guide, /Guide and downloads/);
   for (const pageHtml of [home, ranking, guide]) {
+    assert.match(pageHtml, /<strong>NIUIP, UET Peshawar<\/strong>/);
+    assert.match(pageHtml, /Sponsored by UNICEF/);
     assert.match(pageHtml, /<span>Khyber Pakhtunkhwa IDF Atlas<\/span>/);
   }
   assert.match(guide, /href="\/downloads\/Pakistan-IDF-Atlas-User-Manual\.pdf"/);

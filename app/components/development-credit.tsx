@@ -5,8 +5,8 @@ export default function DevelopmentCredit() {
       <img src="/images/uet-peshawar-logo.png" width={44} height={44} alt="UET Peshawar logo" />
       <div className="development-credit-text">
         <span className="development-credit-label">Developed by</span>
-        <strong>Engr. Saqib Mahmood</strong>
-        <span>NIUIP, UET Peshawar</span>
+        <strong>NIUIP, UET Peshawar</strong>
+        <span>Sponsored by UNICEF</span>
       </div>
     </div>
   );
