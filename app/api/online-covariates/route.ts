@@ -3,6 +3,7 @@ import {
   ONLINE_COVARIATE_CONFIG,
   annualMeanFromDatedValues,
   onlineCovariateSourceText,
+  seasonalEnso,
   parseCpcNino34Annual,
   parseNoaaNino34Annual,
   parseWorldBankUrbanAnnual,
@@ -90,6 +91,7 @@ function annualBounds(values: Array<{ year: number; value: number }>) {
 }
 
 async function retrieveEnso(body: OnlineCovariateRequest) {
+  const monthly = new Map<number, number>();
   let values: Array<{ year: number; value: number }> = [],
     retrievalService = "NOAA CPC ERSSTv5 monthly Niño-region file";
   try {
@@ -103,15 +105,18 @@ async function retrieveEnso(body: OnlineCovariateRequest) {
       await response.text(),
       body.startYear,
       body.endYear,
+      monthly,
     );
     if (!values.length)
       throw new Error("The NOAA CPC file contained no usable Niño 3.4 values.");
   } catch {
+    monthly.clear();
     const response = await providerFetch(NOAA_NINO34, undefined, 30_000, 2);
     values = parseNoaaNino34Annual(
       await response.text(),
       body.startYear,
       body.endYear,
+      monthly,
     );
     retrievalService =
       "NOAA PSL standard monthly time-series file · nina34.anom.data";
@@ -132,15 +137,14 @@ async function retrieveEnso(body: OnlineCovariateRequest) {
       requestedStartYear: body.startYear,
       requestedEndYear: body.endYear,
       ...bounds,
-      sourceRecords: values.length * 12,
+      sourceRecords: monthly.size,
       acceptedAnnualValues: values.length,
       completenessRule: "At least 10 valid monthly values per calendar year",
       limitations:
         "ENSO is a large-scale climate index, not a local meteorological measurement. A documented regional mechanism is still required.",
       retrievedAt: new Date().toISOString(),
     };
-  return complete(
-    {
+  const covariate: AnnualCovariate = {
       id: "online-noaa-nino34",
       label: "NOAA Niño 3.4 annual mean anomaly",
       kind: "enso",
@@ -150,9 +154,10 @@ async function retrieveEnso(body: OnlineCovariateRequest) {
       source: "",
       physicallyPlausible: true,
       values,
-    },
-    metadata,
-  );
+  };
+  covariate.source = onlineCovariateSourceText(metadata);
+  return json({ status: "complete", progress: 100, covariate, metadata,
+    seasonal: seasonalEnso(monthly, covariate, body.startYear, body.endYear) });
 }
 
 async function retrieveUrbanization(body: OnlineCovariateRequest) {

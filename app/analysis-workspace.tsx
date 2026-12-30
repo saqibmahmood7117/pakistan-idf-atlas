@@ -5322,7 +5322,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
             throw new Error(
               "The provider did not return a completed annual covariate series.",
             );
-          retrieved.push(response.covariate);
+          retrieved.push(response.covariate, ...(response.seasonal ?? []));
           metadataRows.push(response.metadata);
           setOnlineCovariateProgress(
             Math.round(((sourceIndex + 1) / sources.length) * 100),
@@ -6268,6 +6268,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
             physical_family: row.kind,
             units: row.units,
             shared_year_count: row.n,
+            pearson_r: row.pearsonR,
             aicc: row.aicc,
             delta_aicc: row.deltaAicc,
             akaike_weight: row.akaikeWeight,
@@ -8741,7 +8742,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                       disabled={onlineCovariateBusy}
                     >
                       <option value="enso">
-                        ENSO · NOAA Niño 3.4 anomaly
+                        ENSO · annual, winter, monsoon and prior autumn
                       </option>
                       <option value="temperature">
                         Temperature · ERA5 2 m air temperature
@@ -9488,6 +9489,20 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                     maxima. Correlation is neither calculated nor used for
                     selection.
                   </p>
+                  <p>
+                    Pearson r describes the association with annual rainfall maxima on shared years.
+                    The Atlas tests NOAA Niño 3.4 for the calendar year, previous September–November,
+                    November–March ending in the rainfall year and June–September.
+                    Seasonal means require every month. These windows are screening choices.
+                    They do not identify the season of each storm or forecast it.
+                    Multiple comparisons can produce chance associations. Validate on independent data before design use.
+                  </p>
+                  <p>
+                    Inland districts can respond through monsoon circulation and western disturbances.
+                    Regional studies in the{" "}
+                    <a href="https://consensus.app/papers/masood-haider-the-effect-of-the-el-nino-southern-oscillation-on/w:a2bdcc41-51d2-4fc2-bc47-479d81c4124a/">Upper Indus (Masood et al., 2023)</a> and{" "}
+                    <a href="https://consensus.app/papers/bharati-deb-ensoinduced-latitudinal-variation-of-the/w:b9cb770e-84ca-4c2e-b02f-abf660a6ea87/">western Himalaya (Bharati et al., 2025)</a> motivate local testing.
+                  </p>
                   {covariateComparison.rows.length ? (
                     <div className="table-scroll">
                       <table>
@@ -9514,6 +9529,7 @@ export default function AnalysisWorkspace({ kpkOnly = false }: { kpkOnly?: boole
                             >
                               <td>
                                 <strong>{row.label}</strong>
+                                <small>Pearson r = {row.pearsonR?.toFixed(3) ?? "—"}</small>
                                 <small>{row.physicalRationale}</small>
                                 <small>
                                   <strong>Source:</strong> {row.source}

@@ -42,6 +42,7 @@ export type OnlineCovariateResponse =
       status: "complete";
       progress: 100;
       covariate: AnnualCovariate;
+      seasonal?: AnnualCovariate[];
       metadata: OnlineCovariateMetadata;
     }
   | { status: "error"; error: string };
@@ -154,12 +155,18 @@ export function parseNoaaNino34Annual(
   text: string,
   startYear: number,
   endYear: number,
+  monthly = new Map<number, number>(),
 ) {
   const tokens = text.trim().split(/\s+/),
     values: { year: number; value: number }[] = [];
   for (let index = 2; index + 12 < tokens.length; index += 13) {
     const year = Number(tokens[index]);
     if (!Number.isInteger(year)) break;
+    for (let m = 0; m < 12; m++) {
+      const value = Number(tokens[index + 1 + m]);
+      if (year >= startYear - 1 && year <= endYear && Math.abs(value) < 90)
+        monthly.set(year * 12 + m, value);
+    }
     const months = tokens
       .slice(index + 1, index + 13)
       .map(Number)
@@ -185,6 +192,7 @@ export function parseCpcNino34Annual(
   text: string,
   startYear: number,
   endYear: number,
+  monthly = new Map<number, number>(),
 ) {
   const grouped = new Map<number, number[]>();
   for (const line of text.split(/\r?\n/)) {
@@ -198,13 +206,17 @@ export function parseCpcNino34Annual(
       !Number.isInteger(month) ||
       month < 1 ||
       month > 12 ||
-      year < startYear ||
+      year < startYear - 1 ||
       year > endYear ||
       !Number.isFinite(anomaly) ||
       anomaly <= -90 ||
       anomaly >= 90
     )
       continue;
+    const key = year * 12 + month - 1;
+    if (monthly.has(key)) continue;
+    monthly.set(key, anomaly);
+    if (year < startYear) continue;
     const values = grouped.get(year) ?? [];
     values.push(anomaly);
     grouped.set(year, values);
@@ -267,4 +279,31 @@ export function onlineCovariateSourceText(
   metadata: OnlineCovariateMetadata,
 ) {
   return `${metadata.dataset}; ${metadata.provider}; ${metadata.spatialScope}; ${metadata.spatialMethod}; retrieved ${metadata.retrievedAt}`;
+}
+
+
+// Month offsets relative to January of the rainfall year. Never impute gaps.
+export function seasonalEnso(monthly: Map<number, number>, annual: AnnualCovariate,
+  startYear: number, endYear: number): AnnualCovariate[] {
+  return [
+    {id: "son", label: "Sep–Nov (previous year)", first: -4, last: -2,
+      mechanism: "Prior autumn tests whether persistent Pacific anomalies precede changes in winter circulation."},
+    {id: "ndjfm", label: "Nov–Mar (ending this year)", first: -2, last: 2,
+      mechanism: "Winter jet shifts can modify western disturbances over the western Himalaya."},
+    {id: "jjas", label: "Jun–Sep", first: 5, last: 8,
+      mechanism: "Pacific anomalies can alter summer monsoon circulation and moisture transport."},
+  ].map(window => {
+    const values = [];
+    for (let year = startYear; year <= endYear; year++) {
+      let total = 0;
+      for (let m = window.first; m <= window.last; m++)
+        total += monthly.get(year * 12 + m) ?? NaN;
+      if (Number.isFinite(total))
+        values.push({year, value: total / (window.last - window.first + 1)});
+    }
+    return {...annual, id: annual.id + "-" + window.id,
+      label: "Niño 3.4 · " + window.label, values,
+      source: "NOAA ERSST Niño 3.4 · " + window.label + " · complete months only",
+      physicalRationale: window.mechanism};
+  });
 }

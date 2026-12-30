@@ -113,6 +113,7 @@ export type AnnualCovariate = {
   values:{year:number;value:number}[];
 };
 export type CovariateModelRow = {
+  pearsonR?:number;
   modelId:string;label:string;kind:"stationary"|AnnualCovariateKind|"time";units:string;
   n:number;aicc:number;deltaAicc:number;akaikeWeight:number;
   locationSlopePerUnit:number;slopeCiLower:number;slopeCiUpper:number;
@@ -252,7 +253,7 @@ export function compareCovariateModels(maxima:{year:number;depthMm:number}[],cov
   const next=new Set([...commonYears].filter(year=>candidate.map.has(year)));
   if(next.size<20){excluded.push({modelId:candidate.id,label:candidate.label,reason:"Not ranked: including it would reduce the shared comparison period below 20 years."});continue;}
   commonYears=next;included.push(candidate);
-  if(included.length===6){for(const extra of available.slice(available.indexOf(candidate)+1))excluded.push({modelId:extra.id,label:extra.label,reason:"Not ranked in this run: maximum of six uploaded candidates; split large screening exercises into documented groups."});break;}
+  if(included.length===9){for(const extra of available.slice(available.indexOf(candidate)+1))excluded.push({modelId:extra.id,label:extra.label,reason:"Not ranked in this run: maximum of nine candidates; split large screening exercises into documented groups."});break;}
  }
  const common=base.filter(v=>commonYears.has(v.year)),candidateDefs:Candidate[]=[{id:"time",label:"Time",kind:"time",units:"year",map:new Map(common.map(v=>[v.year,v.year])),rationale:"Time is a proxy for unresolved gradual change; it is not itself a physical cause.",source:"Eligible annual-maxima years"},...included],rawRows:Array<Omit<CovariateModelRow,"deltaAicc"|"akaikeWeight"|"holdoutDeltaVsStationary"|"selectionEvidence">>=[];
  const stationaryPoints=common.map(v=>({year:v.year,y:v.depthMm,x:0})),stationaryFit=prepareFit(stationaryPoints,false),stationaryResidual=residualDiagnostics(stationaryPoints,stationaryFit),stationaryHoldout=holdoutScore(stationaryPoints,false);
@@ -261,7 +262,11 @@ export function compareCovariateModels(maxima:{year:number;depthMm:number}[],cov
  for(const candidate of candidateDefs){
   const points=common.map(v=>({year:v.year,y:v.depthMm,x:candidate.map.get(v.year)!})),prepared=prepareFit(points,true);if(!prepared.fit.ok){excluded.push({modelId:candidate.id,label:candidate.label,reason:"Optimization failed on the common comparison years."});continue;}
   const residual=residualDiagnostics(points,prepared),holdout=holdoutScore(points,true),[ciLow,ciHigh]=slopeInterval(points,(common.length*2654435761+candidate.id.length*1013904223)>>>0);
-  rawRows.push({modelId:candidate.id,label:candidate.label,kind:candidate.kind,units:candidate.units,n:common.length,aicc:prepared.fit.aicc,locationSlopePerUnit:prepared.fit.params[1]/prepared.xSd,slopeCiLower:ciLow,slopeCiUpper:ciHigh,residualMean:residual.mean,residualSd:residual.sd,residualLag1:residual.lag1,pitKsD:residual.ksD,residualStatus:residual.status,holdoutN:holdout.n,holdoutMeanNll:holdout.meanNll,physicalRationale:candidate.rationale,source:candidate.source});
+  const mx=points.reduce((s,p)=>s+p.x,0)/points.length, my=points.reduce((s,p)=>s+p.y,0)/points.length;
+  let xx=0,yy=0,xy=0;
+  for(const {x,y} of points){xx+=(x-mx)**2;yy+=(y-my)**2;xy+=(x-mx)*(y-my);}
+  const pearsonR=xx && yy ? xy/Math.sqrt(xx*yy) : undefined;
+  rawRows.push({pearsonR,modelId:candidate.id,label:candidate.label,kind:candidate.kind,units:candidate.units,n:common.length,aicc:prepared.fit.aicc,locationSlopePerUnit:prepared.fit.params[1]/prepared.xSd,slopeCiLower:ciLow,slopeCiUpper:ciHigh,residualMean:residual.mean,residualSd:residual.sd,residualLag1:residual.lag1,pitKsD:residual.ksD,residualStatus:residual.status,holdoutN:holdout.n,holdoutMeanNll:holdout.meanNll,physicalRationale:candidate.rationale,source:candidate.source});
  }
  const bestAicc=Math.min(...rawRows.map(r=>r.aicc)),weightDenominator=rawRows.reduce((sum,row)=>sum+Math.exp(-.5*(row.aicc-bestAicc)),0),stationaryNll=rawRows[0].holdoutMeanNll;
  const rows:CovariateModelRow[]=rawRows.map(row=>{const delta=row.aicc-bestAicc,holdoutDelta=row.holdoutMeanNll-stationaryNll,ciExcludesZero=row.modelId!=="stationary"&&Number.isFinite(row.slopeCiLower)&&Number.isFinite(row.slopeCiUpper)&&(row.slopeCiLower>0||row.slopeCiUpper<0),aiccSupported=delta<=2,oosBetter=row.modelId!=="stationary"&&Number.isFinite(holdoutDelta)&&holdoutDelta<0,evidence=row.modelId==="stationary"?"Reference model":aiccSupported&&oosBetter&&row.residualStatus==="Adequate"&&ciExcludesZero?"All selection checks passed":[!aiccSupported?"ΔAICc > 2":"",!oosBetter?"no held-out improvement":"",row.residualStatus!=="Adequate"?"residual diagnostics require review":"",!ciExcludesZero?"coefficient interval includes zero":""].filter(Boolean).join("; ");return {...row,aicc:finite(row.aicc,2),deltaAicc:finite(delta,2),akaikeWeight:finite(Math.exp(-.5*delta)/weightDenominator,3),locationSlopePerUnit:finite(row.locationSlopePerUnit,5),slopeCiLower:finite(row.slopeCiLower,5),slopeCiUpper:finite(row.slopeCiUpper,5),holdoutMeanNll:finite(row.holdoutMeanNll,4),holdoutDeltaVsStationary:finite(holdoutDelta,4),selectionEvidence:evidence};});
