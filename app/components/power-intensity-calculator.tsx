@@ -48,7 +48,7 @@ export default function PowerIntensityCalculator({ rows, globalFit, defaultDurat
         <label>Equation method
           <select aria-label="Equation method" value={equationMode} onChange={(event) => setEquationMode(event.target.value as "sherman" | "power")}>
             <option value="sherman">Sherman · calibrated duration offset</option>
-            <option value="power">Power · Excel-style trendline</option>
+            <option value="power">Power trendline</option>
           </select>
         </label>
         <label>Duration t (minutes)
@@ -72,7 +72,7 @@ export default function PowerIntensityCalculator({ rows, globalFit, defaultDurat
         <p><strong>Units:</strong> Both mm/hr and inch/hr are displayed. Divide mm/hr by exactly 25.4 to obtain inch/hr. To use a displayed equation directly in inch/hr, divide its scale coefficient (a or c) by 25.4; keep all exponents, duration and offset unchanged.</p>
         <p><strong>i</strong> is rainfall intensity in mm/hour. <strong>t</strong> is your entered storm duration in minutes. <strong>T</strong> is the selected return period in years; each T has its own equation.</p>
         <p><strong>Sherman:</strong> i=aTᵐ/(t+b)ⁿ. a is the scale, m the return-period exponent, n the duration exponent and b the offset in minutes. The website profiles b≥0 and fits a, m and n in log space. b is calibrated only with at least three independently supported durations. Derived daily-to-duration values do not provide independent support for b. Boundary solutions and the calibration range are reported explicitly. This is a literature-supported equation family, not local design validation.</p>
-        <p><strong>Power:</strong> the Excel-style alternative uses c and p for one return period.</p>
+        <p><strong>Power:</strong> the equation uses c and p for one return period.</p>
         <p><strong>c</strong> is the fitted scale coefficient{fit ? ` (${fit.coefficient.toPrecision(8)} for this curve)` : ""}. <strong>p</strong> is the dimensionless duration exponent{fit ? ` (${fit.exponent.toPrecision(8)})` : ""}. A negative p means intensity decreases as duration increases. c depends on the chosen units; it is not a universal rainfall constant.</p>
         <p><strong>How c and p are obtained:</strong> the website takes the positive duration/intensity points for this return period, transforms both using natural logarithms, and fits a straight line: ln(i)=ln(c)+p ln(t). The slope gives p and the exponential of the intercept gives c. The coefficients summarize the active fitted IDF values, not the raw rainfall directly.</p>
         <p><strong>Why R² can equal 1:</strong> when shorter durations were created with a pure scaling law, their power relationship is built into the calculation. R² describes the log-space trendline fit; it does not prove that derived rainfall is correct.</p>

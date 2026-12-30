@@ -2058,7 +2058,7 @@ function IntensityChart({
         <rect width={w} height={h} rx="10" fill="#ffffff" />
         <g aria-label="Power trendline equations for all return periods">
           <text x={m.l} y="35" fontSize="9" fontWeight="700" fill="#173b5c">
-            Excel-style power trendlines · i = c × tᵖ · t in minutes · i in {intensityUnit}
+            Power trendlines · i = c × tᵖ · t in minutes · i in {intensityUnit}
           </text>
           {series.map((item, index) => {
             const fit = powerEquationFits[index],
